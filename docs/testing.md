@@ -41,7 +41,7 @@
 | Trime 键盘资源 | `sh scripts/check-trime-assets.sh` | 通过 | `qwerty` 存在；`t9`/`nine_key` 未包含；运行时未验证 |
 | Rust 测试 | `cargo test --manifest-path packages/Cargo.toml --workspace` | 通过 | protocol 1 个、sync-core 4 个，共 5 个测试；doc test 0 个 |
 | Rust Clippy | `cargo clippy --manifest-path packages/Cargo.toml --workspace --all-targets -- -D warnings` | 通过 | 无警告 |
-| Rust 格式 | `/opt/homebrew/bin/rustfmt --edition 2021 --check <workspace 源文件>` | 通过 | 本机 Homebrew 与 rustup 工具链存在路由差异，故直接调用本机 rustfmt；CI 的 `cargo fmt --check` 另行通过 |
+| Rust 格式 | `/opt/homebrew/bin/rustfmt --edition 2021 --check <workspace 源文件>` | 通过 | 本机直接运行 `sh scripts/test-public.sh` 时，`cargo fmt` 因 `stable-aarch64-apple-darwin` 未安装 `rustfmt` 而失败；已直接调用本机 rustfmt，其余 Clippy/test 单独通过；CI 的 `cargo fmt --check` 通过 |
 | 服务端依赖 | `pnpm --dir server install --frozen-lockfile` | 通过 | Node 24 / pnpm 11.3.0 |
 | 服务端类型检查 | `pnpm --dir server typecheck` | 通过 | `tsc --noEmit` |
 | 服务端单元测试 | `pnpm --dir server test` | 通过 | 4 个测试全部通过：health、ready、meta、端口配置 |
@@ -60,19 +60,21 @@
 
 | 工作流 | Run ID | 提交 | 结果 | 实际覆盖 |
 | --- | --- | --- | --- | --- |
-| Repository integrity | `52224849667` | `d87f7d5` | 通过 | 递归检出、remote 配置、pin、许可证、Trime 资源检查 |
+| Repository integrity | `52226913793` | `a86ddba` | 通过 | 递归检出、remote 配置、pin、许可证、Trime 资源检查 |
 | Rust public packages | `52224681361` | `8bca620` | 通过 | `cargo fmt --check`、Clippy、5 个测试 |
 | Server | `52224849571` | `d87f7d5` | 通过 | 安装、typecheck、4 个测试、构建、`docker compose config -q`、Docker 镜像构建 |
 | Dependency and security checks | `52224719363` | `8bca620` | 通过 | `cargo audit` 与 Node production audit；PR 专用的 dependency review 在手动触发时跳过 |
 | Upstream release check | `52224715386` | `8bca620` | 通过 | 对比上游最新 Release 与 Fork 关系 |
-| Weasel upstream build | `52224701685` | `8bca620` | 通过 | Boost、WinSparkle、上游 librime 二进制、Rime data、ARM64/X64/Win32 构建、NSIS、语言配置测试 |
+| Weasel upstream build | `52226919958` | `a86ddba` | 通过 | Boost、WinSparkle、按 pin 获取 librime 1.13.1（`1c23358`）、Rime data、ARM64/X64/Win32 构建、NSIS、语言配置测试 |
 | Squirrel upstream build | `52224706090` | `8bca620` | 通过 | 下载固定 librime/plum 数据、Xcode 通用构建、未公证 PKG、artifact 上传 |
 | Trime upstream build | `52224710544` | `8bca620` | 通过 | Temurin 25、Android SDK/NDK、四个 ABI 的 `make debug`、4 个 debug APK |
 
 说明：
 
-- 三个客户端工作流在 `8bca620` 上执行；后续提交 `d87f7d5` 只修改服务端容器构建，未改变任何客户端
-  gitlink 或客户端工作流。三个 pin 仍与 `8bca620` 相同。
+- Weasel 最终复验在 `a86ddba` 上执行，使用 `upstream-pins.json` 中的 librime 1.13.1；
+  Squirrel 与 Trime 在 `8bca620` 上执行。后续提交没有改变这些客户端 gitlink。
+- 初次 Weasel run `52224701685` 也构建成功，但其 `get-rime.ps1 -use dev` 未指定 librime tag；
+  为避免上游 “latest” 漂移，工作流已改为从 pin 读取版本，并以 `52226919958` 重新验证。
 - 早先的 Server run `52224681286` 因容器内 pnpm 版本漂移失败；`d87f7d5` 已固定
   `packageManager`/Corepack 版本并复制 `pnpm-workspace.yaml`，新的 run `52224849571` 已通过。
 
@@ -82,7 +84,7 @@
 
 | 产物 | 核验结果 |
 | --- | --- |
-| `rimeflow-weasel-unsigned` | NSIS PE32 安装包；大小 13,110,862 bytes；SHA-256 `b211682cb1251e949ee0e7d43bce6c64f6904b6033f2e0fde0dd7d36e50e8485`；PE Authenticode certificate table 为空的未签名安装包 |
+| `rimeflow-weasel-unsigned` | NSIS PE32 安装包；大小 12,644,024 bytes；SHA-256 `5f5cba093f78eef746ec43ea211df0e176b78a89357401895bc34de1dca4d60c`；构建日志确认使用 librime 1.13.1（`1c23358`）；PE Authenticode certificate table 为空，未商业签名 |
 | `rimeflow-squirrel-unsigned` | `Squirrel-1.1.2.pkg`，大小 56,402,438 bytes；SHA-256 `615044596d67f803a5c5b787b448a601f081373c0a6fa8d2ac16e7d8b8a09e7f`；外层 PKG `no signature`；内含 x86_64/arm64 通用 `Squirrel.app`，采用 `Sign to Run Locally` ad-hoc 签名，`codesign --verify --deep --strict` 在磁盘上通过；Bundle ID 仍为 `im.rime.inputmethod.Squirrel` |
 | `rimeflow-trime-debug` | 4 个按 ABI 拆分的 debug APK（arm64-v8a、armeabi-v7a、x86、x86_64）；artifact 大小 76,125,840 bytes；每个 APK 均含对应 `lib/<abi>/librime_jni.so`、`META-INF/CERT.RSA`、APK v2/v3 signing magic，以及 `assets/shared/trime.yaml` 中的 `qwerty` preset；均不含 `t9`/`nine_key` preset |
 

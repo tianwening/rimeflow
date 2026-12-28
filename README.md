@@ -17,6 +17,7 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 - 已创建主仓库与三个独立 Fork，并通过 Git Submodule 固定上游发布版本。
 - 已初始化 `rimeflow-protocol`、`rimeflow-sync-core` 和 Hono 服务端骨架。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
+- CI 已实际通过 Weasel、Squirrel、Trime 三个固定版本的原版构建和产物上传。
 - **尚未实现**设备配对、加密、WebSocket 同步、剪贴板同步或词库同步业务。
 - 三端安装包目前用于验证上游原版构建；在产品标识迁移、签名和集成验证完成前，不得把
   Phase 0 构建物作为可用的 RimeFlow 正式版本发布。
@@ -84,6 +85,7 @@ docker compose up --build
 - [签名与发布](docs/signing-and-release.md)
 - [服务端部署](docs/deployment.md)
 - [测试](docs/testing.md)
+- [Phase 0 技术验证报告](docs/phase-0-report.md)
 - [许可证](docs/licensing.md)
 - [路线图](docs/roadmap.md)
 
