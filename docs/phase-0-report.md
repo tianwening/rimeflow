@@ -10,7 +10,7 @@ Phase 0 的主仓库骨架、三个独立上游 Fork、递归 Submodule、Rust �
 Docker 配置、脚本、GitHub Actions 和项目文档已经建立。三端已统一锁定官方稳定版 librime
 `1.19.0`，并在 GitHub Actions 中完成原版构建与产物静态核验；固定自签名方案（SayMint 同款）
 已加入，macOS 脚本、真实 Squirrel.app 重签与 designated requirement 稳定性已在本机实测，
-Squirrel Makefile/CI 已接入；签名 CI 仍需配置 GitHub Secrets 后实跑。
+Squirrel Makefile/CI 已接入，生产证书已生成并写入 GitHub Secrets，带签名 CI `52251136673` 已通过。
 
 当前仍不能宣称 Phase 0 的全部验收项通过，也不能把构建物称为 RimeFlow 正式版本：
 
@@ -18,8 +18,8 @@ Squirrel Makefile/CI 已接入；签名 CI 仍需配置 GitHub Secrets 后实跑
 - Android 九宫格配置与雾凇拼音 `t9` 兼容性尚未通过；固定 Trime 标签不包含九宫格 preset。
 - 三端已统一 librime 1.19.0，但跨端 `.userdb.txt` 实际交叉合并尚未验证。
 - 没有 Apple Developer ID、Windows 商业代码签名证书和 Android Release Keystore；macOS 固定
-  自签名脚本与 Squirrel 构建/CI 已接入，但生产证书/Secrets 尚未创建，当前 CI 产物仍是
-  未签名/ad-hoc；Windows/Android 构建签名接入未完成。
+  自签名脚本与 Squirrel 构建/CI 已接入，生产证书已于 2026-12-28 生成并写入 GitHub Secrets；
+  带签名 CI `52251136673` 已通过。Windows/Android 构建签名接入未完成。
 - Phase 0 没有实现设备配对、端到端加密、WebSocket 同步、剪贴板同步或词库同步业务。
 
 因此技术路线可以继续推进，但应先完成第 13 节列出的环境受限验证和 Phase 1 安全设计门禁，
@@ -323,15 +323,26 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
   修改资源模拟重建后 CDHash 变化而 designated requirement 保持
   `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"..."` 不变；`spctl`
   因证书未被系统信任而拒绝（预期）。
+- 2026-12-28 已生成生产证书：CN=`RimeFlow Stable Signing`，SHA-1
+  `F2:2E:2C:9B:37:8D:A2:F6:63:15:B4:C3:31:0A:65:E0:3B:BE:02:F3`，leaf
+  `f22e2c9b378da2f66315b4c3310a65e03bbe02f3`；已写入 GitHub Secrets
+  `MACOS_CERTIFICATE` / `MACOS_CERTIFICATE_PASSWORD`，导入本地独立钥匙串，并在
+  `client-squirrel.yml` 固定 leaf 指纹。使用生产证书对真实 CI Squirrel.app 重签验证通过：
+  CDHash 变化（`3f1d3603...` → `d68d4cba...`）而 requirement 恒为
+  `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"f22e2c9b..."`。
 - Squirrel Makefile 已支持 `RIMEFLOW_SIGN_IDENTITY` / `RIMEFLOW_SIGN_KEYCHAIN` 自签名路径，
-  `client-squirrel.yml` 已接入 Secrets 注入、构建后校验和临时钥匙串清理；生产证书与 GitHub
-  Secrets 尚未创建，带签名的 CI 构建尚未实跑。Windows PowerShell 脚本（默认更名为
+  `client-squirrel.yml` 已接入 Secrets 注入、构建后校验（含 leaf 指纹固定）和临时钥匙串清理；
+  带签名的 CI 构建 `52251136673` 已通过（`runner=macos-15-intel`）。Windows PowerShell 脚本（默认更名为
   `RimeFlow Stable Signing`）与 Android `keytool` 脚本已加入，但因当前环境非 Windows/
   缺少 JDK 尚未实测，Weasel/Trime 构建签名接入未完成。
 - CI 产物签名/封装实查：
   - Weasel：NSIS PE32，Authenticode certificate table 为空，仍未签名。
   - Squirrel：PKG 无签名；内部 `Squirrel.app` 为 ad-hoc（`Sign to Run Locally`）签名，
     x86_64/arm64 通用，磁盘严格校验通过；没有 Developer ID/公证。
+  - Squirrel signed：`rimeflow-squirrel-signed`（SHA-256
+    `f6ed509c990766248e1452f86a2bb59cc3e764bbb1a509adda2718102ba22641`）；内部
+    `Squirrel.app` 为 `Authority=RimeFlow Stable Signing`、`flags=0x0(none)`、leaf
+    `f22e2c9b...`；`codesign --verify --deep --strict` 通过，外层 PKG 仍无签名。
   - Trime：Debug APK 使用 Debug Keystore 签名且具 APK v2/v3 签名块；不是正式发布签名。
 - **尚未执行**：Windows SmartScreen/安装/TSF 注册/卸载/与官方小狼毫共存；macOS
   `/Library/Input Methods` 安装、Gatekeeper 提示、注销后输入源启用、与官方鼠须管共存；
@@ -374,7 +385,7 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
   Trime 资源检查脚本。
 - 建立 macOS/Windows/Android 固定自签名证书/密钥生成脚本与使用文档；macOS 证书生成、
   独立钥匙串导入/检查/清理、真实 Squirrel.app 重签与 DR 稳定性完成本地实测，并接入
-  Squirrel Makefile/CI（生产 Secrets 待配置）。
+  Squirrel Makefile/CI；生产证书与 GitHub Secrets 已配置。
 - 建立仓库完整性、Rust、服务端、安全审计、上游检查、三端原版构建和标签草稿发布工作流。
 - 建立中文产品/架构/仓库/协议/安全/剪贴板/词库/构建/部署/签名/测试/许可证/路线图文档。
 - 补充同步拓扑与数据边界设计：本地优先、用户自托管 VPS/NAS、可选局域网直连/托管实例，
@@ -393,7 +404,7 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 | 跨端 librime 词库快照实际合并 | 未执行 | 需三种架构/环境及真实 `.userdb.txt` 交叉测试，Phase 3 |
 | Rust/FFI/JNI 客户端实际链接 | 未执行 | Phase 0 仅完成 C ABI 版本接口；Phase 1/2 接入 |
 | 设备配对/E2EE/同步/剪贴板业务 | 未实现 | 本项目按阶段计划，Phase 1 前不提前实现 |
-| Windows/macOS/Android 固定自签名接入构建 | 部分完成 | macOS 脚本、独立钥匙串、真实 Squirrel.app 重签与 DR 稳定性、Squirrel Makefile/CI 接线已验证；生产 Secrets 未创建、带签名 CI 未实跑；Windows/Android 构建签名接入未完成 |
+| Windows/macOS/Android 固定自签名接入构建 | 部分完成 | macOS 生产证书与 Secrets 已配置，本地生产证书重签与 DR 稳定性验证通过，signed CI `52251136673` 通过；Windows/Android 构建签名接入未完成，安装/升级后的真实 TCC 继承未测 |
 | Windows/macOS/Android 正式安装与商业签名 | 未执行 | 无商业证书/Release Keystore；不购买，使用开发验证包并记录系统提示 |
 | Docker Compose 实际运行和低配 VPS 压测 | 本地未执行 | 本地无 Docker；CI 仅验证 Compose 配置和镜像构建 |
 | 完整 AGPL 正文、SBOM 与第三方 NOTICE | 未完成 | 正式发布前的合规工作；`server/LICENSE` 需补全 |

@@ -28,7 +28,7 @@
 | 22 | 分析后台服务及生命周期 | 已完成 | Windows/macOS/Android 生命周期约束已记录 |
 | 23 | 验证 librime 版本及词库合并兼容性 | 部分完成 | 三端已统一 librime 1.19.0 同一 commit；跨端实际合并仍待 Phase 3 测试 |
 | 24 | 验证 Rust FFI/JNI 接入方案 | 部分完成 | 最小 C ABI 与测试已建；JNI/Swift 实际接入待 Phase 1/2 |
-| 25 | 验证无商业签名安装/运行 | 部分完成 | macOS 固定自签名脚本、独立钥匙串、真实 Squirrel.app 重签与 DR 稳定性、Squirrel Makefile/CI 接线已本地验证；生产 Secrets 未创建、签名 CI 与安装运行未测；Windows/Android 构建签名接入未做 |
+| 25 | 验证无商业签名安装/运行 | 部分完成 | macOS 生产证书与 Secrets 已配置，固定自签名脚本、独立钥匙串、真实 Squirrel.app 重签与 DR 稳定性、Squirrel Makefile/CI 接线、signed CI `52251136673` 已验证；安装运行未测；Windows/Android 构建签名接入未做 |
 | 26 | 分析共存及迁移方案 | 部分完成 | 已定位 CLSID、Bundle/Input Source、applicationId 和目录冲突 |
 | 27 | 建立完整项目文档 | 已完成 | `docs/` 及根文档 |
 | 28 | 建立 AGENTS.md | 已完成 | 包含安全、依赖和禁止批量删除规范 |
@@ -86,7 +86,7 @@
 - 文本同步、去重、回环、旧消息、并发、过期、离线恢复测试。
 - 服务端 1 核 1 GB / 2 核 2 GB 压测与资源报告。
 - 原版输入能力、候选延迟和安装/卸载回归。
-- 完成 Windows 固定自签名接入；验证 macOS 签名 CI、系统信任与安装说明；不自动公开正式版本。
+- 完成 Windows 固定自签名接入；验证 macOS 系统信任、签名安装说明和更新后的权限继承；不自动公开正式版本。
 
 ## Phase 2：Android 接入
 

@@ -64,12 +64,17 @@ Keystore。
 - `client-squirrel.yml` 在非 PR 构建中通过 `MACOS_CERTIFICATE` /
   `MACOS_CERTIFICATE_PASSWORD` 注入证书，构建后再次校验，结束时清理临时钥匙串与密钥文件；
   `workflow_call` 强制要求签名，缺少 Secrets 直接失败。`pull_request` 保持 unsigned/ad-hoc。
-- 本地已完成真实 CI 产物重签验证：以临时证书重签上一轮 `Squirrel-1.1.2.pkg` 内的通用
-  `Squirrel.app`，`codesign --verify --deep --strict` 通过，
-  `Authority=RimeFlow Stable Signing`，requirement 为
-  `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"..."`；
+  校验同时固定 `certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`，防止误用其他证书。
+- 本地已完成真实 CI 产物重签验证：以临时证书及最终生产证书分别重签上一轮
+  `Squirrel-1.1.2.pkg` 内的通用 `Squirrel.app`，`codesign --verify --deep --strict` 通过，
+  `Authority=RimeFlow Stable Signing`，生产证书 requirement 为
+  `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`；
   修改资源模拟重建后 CDHash 变化，但 requirement 完全不变；`spctl` 拒绝符合预期。
-- **尚未完成**：生产证书尚未生成/写入 GitHub Secrets，因此带签名的 Squirrel CI 构建尚未实跑。
+- 2026-12-28 已生成生产证书（SHA-1
+  `F2:2E:2C:9B:37:8D:A2:F6:63:15:B4:C3:31:0A:65:E0:3B:BE:02:F3`），写入 GitHub Secrets
+  `MACOS_CERTIFICATE` / `MACOS_CERTIFICATE_PASSWORD`，并导入本地独立钥匙串。
+  带签名的 Squirrel CI `52251136673`（`runner=macos-15-intel`）已通过并上传
+  `rimeflow-squirrel-signed`；详见 [testing.md](testing.md)。
 - **关键边界**：固定自签名可保留 TCC 权限（辅助功能、麦克风等），但从 ad-hoc 升级到固定证书
   版本时用户需重新授权一次；且 `login.keychain-db` ACL 对不受信任证书可能回退到 CDHash
   匹配，更新后仍可能弹密码框。同步密钥存储需在 Phase 1 单独验证，不能承诺所有钥匙串项

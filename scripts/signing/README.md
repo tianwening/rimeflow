@@ -40,6 +40,15 @@ Subject **只保留 CN**，不添加 `O`、`OU` 或 `authorityKeyIdentifier`：
 既有用户重新授权一次。**可用环境变量 `RIMEFLOW_MACOS_SIGNING_NAME`、
 `RIMEFLOW_SIGNING_CERT_DAYS`、`RIMEFLOW_SIGNING_KEY_BITS` 调整生成参数。
 
+2026-12-28 已生成项目生产证书：
+
+- CN：`RimeFlow Stable Signing`
+- 证书 SHA-1：`F2:2E:2C:9B:37:8D:A2:F6:63:15:B4:C3:31:0A:65:E0:3B:BE:02:F3`
+- designated requirement：`certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`
+
+该 leaf 指纹已固定在 `.github/workflows/client-squirrel.yml`；CI 会拒绝其他证书签出的产物。
+生产 `.p12`、口令和证书只保存在仓库之外的安全目录，并已写入 GitHub Secrets。
+
 ### 导入独立钥匙串
 
 ```sh
@@ -95,9 +104,15 @@ make package \
 - `workflow_call`（草稿发布）默认 `require_signing=true`，缺少 Secrets 时直接失败，不静默降级；
 - `workflow_dispatch` 默认 `require_signing=false`，有 Secrets 时自动签名，缺少时允许构建
   `rimeflow-squirrel-unsigned`；设为 `true` 则强制失败；
+- `workflow_dispatch` / `workflow_call` 支持 `runner` 输入（默认 `macos-latest`）；
+  macOS arm64 runner 容量不足时可手动指定 `macos-15-intel`；
 - `pull_request` 一律不签名，避免把签名密钥暴露给 PR 工作流；
-- 签名构建上传 `rimeflow-squirrel-signed`，并在构建后再次做签名校验；
+- 签名构建上传 `rimeflow-squirrel-signed`，并在构建后校验 `Authority`、非 ad-hoc、
+  `certificate leaf` 以及固定 leaf 指纹 `f22e2c9b378da2f66315b4c3310a65e03bbe02f3`；
 - 作业结束时（包括失败时）删除临时钥匙串、临时 `.p12` 和口令文件。
+
+2026-12-28 的 signed CI run `52251136673`（`runner=macos-15-intel`、`require_signing=true`）
+已完整通过，并上传 `rimeflow-squirrel-signed`。
 
 ### 验证与边界
 

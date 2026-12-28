@@ -20,8 +20,9 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 - 已初始化 `rimeflow-protocol`、`rimeflow-sync-core` 和 Hono 服务端骨架。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
 - 已提供 macOS/Windows/Android 固定自签名身份工具；macOS 采用与 SayMint 相同的固定证书
-  方案，已完成真实 Squirrel.app 重签与 designated requirement 稳定性验证，并接入 Squirrel
-  Makefile/CI（配置 Secrets 后执行签名构建）；Windows/Android 构建签名接入待完成。
+  方案，已生成生产证书并配置 GitHub Secrets，完成真实 Squirrel.app 重签与 designated
+  requirement 稳定性验证，并接入 Squirrel Makefile/CI（signed CI `52251136673` 通过）；
+  Windows/Android 构建签名接入待完成。
 - 同步采用本地优先、自托管盲中继设计：跨互联网实时同步可使用用户自己的 VPS、NAS 或家庭
   服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
 - **尚未实现**设备配对、加密、WebSocket 同步、剪贴板同步或词库同步业务。
@@ -119,8 +120,9 @@ The project is currently in **Phase 0: initialization and technical validation**
 - Docker Compose, repository scripts, and GitHub Actions workflows are present.
 - Stable self-signed identity tools exist for macOS, Windows, and Android. macOS uses a
   SayMint-style fixed certificate, was verified by re-signing the real Squirrel.app with
-  a stable designated requirement, and is wired into the Squirrel Makefile/CI (signed CI
-  runs once secrets are configured); Windows/Android build signing is still pending.
+  a stable designated requirement, has a production certificate configured in GitHub
+  Secrets, and passes signed Squirrel CI (`52251136673`); Windows/Android build signing
+  is still pending.
 - Sync is designed local-first with a self-hosted blind relay (VPS, NAS, or home server);
   an official central cloud and raw keystroke upload are not required.
 - Pairing, encryption, clipboard sync, and dictionary sync are **not implemented yet**.
