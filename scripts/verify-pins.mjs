@@ -22,6 +22,29 @@ function normalizeRemote(url) {
   return url.replace(/\.git$/, "").toLowerCase();
 }
 
+function ensureAvailableCommit(client, cwd) {
+  try {
+    git(["cat-file", "-e", `${client.base_commit}^{commit}`], cwd);
+    return;
+  } catch {
+    // Shallow CI checkouts do not contain the upstream tag commit yet.
+  }
+
+  for (const remote of ["origin", "upstream"]) {
+    try {
+      git(["fetch", "--no-tags", "--depth=1", remote, client.ref], cwd);
+      git(["cat-file", "-e", `${client.base_commit}^{commit}`], cwd);
+      return;
+    } catch {
+      // Try the next remote or fall through to the explicit failure below.
+    }
+  }
+
+  throw new Error(
+    `${client.id}: unable to fetch base commit ${client.base_commit} from origin/upstream`,
+  );
+}
+
 let failures = 0;
 
 function librimeCommit(client) {
@@ -39,18 +62,21 @@ for (const client of pins.clients) {
     );
     failures += 1;
   } else {
-    console.log(`${client.id}: HEAD matches ${client.ref} (${client.commit.slice(0, 12)})`);
+    console.log(
+      `${client.id}: HEAD matches pinned ${client.ref} commit (${client.commit.slice(0, 12)})`,
+    );
   }
 
   if (client.base_commit) {
+    const cwd = resolve(root, client.path);
     try {
-      git(
-        ["merge-base", "--is-ancestor", client.base_commit, client.commit],
-        resolve(root, client.path),
-      );
-    } catch {
+      ensureAvailableCommit(client, cwd);
+      git(["merge-base", "--is-ancestor", client.base_commit, client.commit], cwd);
+    } catch (error) {
       console.error(
-        `${client.id}: pinned commit ${client.commit} does not descend from base ${client.base_commit}`,
+        error instanceof Error && error.message.startsWith(client.id)
+          ? error.message
+          : `${client.id}: pinned commit ${client.commit} does not descend from base ${client.base_commit}`,
       );
       failures += 1;
     }
