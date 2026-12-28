@@ -31,6 +31,7 @@ jobs:
       ARCHS: "arm64 x86_64"
       SQUIRREL_BUNDLED_RECIPES: "lotem/rime-octagram-data lotem/rime-octagram-data@hant"
       RIMEFLOW_MACOS_SIGNING_NAME: "RimeFlow Stable Signing"
+      RIMEFLOW_MACOS_SIGNING_CERT_SHA1: "f22e2c9b378da2f66315b4c3310a65e03bbe02f3"
     defaults:
       run:
         working-directory: clients/macos
@@ -107,6 +108,11 @@ jobs:
           printf '%s\n' "${requirement}"
           if [[ "${requirement}" != *"certificate leaf"* ]]; then
             echo "::error::Squirrel.app designated requirement is not certificate-bound."
+            exit 1
+          fi
+          expected_leaf="certificate leaf = H\"${RIMEFLOW_MACOS_SIGNING_CERT_SHA1}\""
+          if [[ "${requirement}" != *"${expected_leaf}"* ]]; then
+            echo "::error::Squirrel.app certificate leaf does not match the pinned RimeFlow signing certificate."
             exit 1
           fi
 
