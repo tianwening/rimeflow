@@ -39,7 +39,8 @@
 | 上游版本与 Fork 关系 | `node scripts/check-upstreams.mjs` | 通过 | 三个 pin 均等于对应上游最新 Release，Fork 关系正常 |
 | 上游许可证文件 | `node scripts/check-licenses.mjs` | 通过 | Weasel、Squirrel、Trime、librime、server 和根 LICENSE 均存在 |
 | Trime 键盘资源 | `sh scripts/check-trime-assets.sh` | 通过 | `qwerty` 存在；`t9`/`nine_key` 未包含；运行时未验证 |
-| macOS 稳定自签名生成与签名 | `RIMEFLOW_SIGNING_PASSPHRASE=... scripts/signing/generate-macos-cert.sh` + 临时 Keychain + `codesign` | 通过 | OpenSSL 4.1.1 与系统 LibreSSL 3.3.6 均可生成；导入临时 Keychain 后 `codesign` 签名成功，Authority 稳定为 `RimeFlow Development Signing`；`codesign --verify --strict` 通过，`spctl` 因未受系统信任拒绝（预期） |
+| macOS 稳定自签名脚本 | `scripts/signing/generate-macos-cert.sh` + `import-mac-cert.sh` + `check-sign-identity.sh`（临时输出与独立测试钥匙串） | 通过 | OpenSSL 4.1.1 生成 CN=`RimeFlow Stable Signing`、RSA 2048、7300 天证书；独立钥匙串导入、幂等重入、`--check`、`--cleanup` 及搜索列表恢复均通过；探针 requirement 绑定 `certificate leaf`。另实测 Subject 加 `O` 会变成 `certificate root`，故生成器只保留 CN |
+| 真实 Squirrel.app 固定重签与 DR 稳定性 | 对 CI 产物 `Squirrel-1.1.2.pkg` 内的 `Squirrel.app` 运行 `package/sign_app_self_signed`，修改资源后重签 | 通过 | `codesign --verify --deep --strict` 通过；`Authority=RimeFlow Stable Signing`、`flags=0x0(none)`；requirement 恒为 `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"..."`；模拟重建后 CDHash 由 `6bacd124...` 变为 `0d4e57b8...`，requirement 不变；`spctl` 拒绝（未受系统信任，预期） |
 | Windows/Android 自签名脚本 | `bash -n scripts/signing/generate-android-keystore.sh` | 部分验证 | Shell 语法通过；本机无可用 Java Runtime，未运行 `keytool`；Windows PowerShell 脚本未在 Windows 执行，不能标记通过 |
 | Rust 测试 | `cargo test --manifest-path packages/Cargo.toml --workspace` | 通过 | protocol 1 个、sync-core 4 个，共 5 个测试；doc test 0 个 |
 | Rust Clippy | `cargo clippy --manifest-path packages/Cargo.toml --workspace --all-targets -- -D warnings` | 通过 | 无警告 |
@@ -55,7 +56,9 @@
 - 未在本机运行 Docker Compose 或容器构建（本机无 Docker）。
 - 未在本机执行三个客户端原版构建（缺少 Xcode、Windows/MSVC、Java/Android SDK）。
 - 未执行系统级安装、输入法注册、TSF/InputSource 启用、Gatekeeper/SmartScreen 或真机行为测试。
-- 未在 Windows 或带 JDK 的环境执行自签名生成与客户端签名流程；仅 macOS 自签名生成/`codesign` 已实测。
+- 未在配置真实 GitHub Secrets 后执行带签名的 Squirrel CI 构建（需要先生成生产证书并写入 Secrets）；
+  本地已用临时证书对真实 CI Squirrel.app 验证重签和 DR 稳定性。
+- 未在 Windows 或带 JDK 的环境执行自签名生成与客户端签名流程。
 
 ## 4. GitHub Actions 结果
 
@@ -77,6 +80,7 @@
 - 三端统一到官方 librime `1.19.0`（commit `49c36d6d1b637962900ac0be4e9fc78b5c09ef33`）：
   Weasel Fork `f5941e0` 运行于 `cf9f6cb`，Squirrel Fork `4ff2838` 运行于 `a390d08`，
   Trime Fork `1232fe1` 运行于 `2ecc41e`。后续主仓库提交只改文档/脚本时，客户端 gitlink 不变。
+  Squirrel 随后在 `f8ec05c` 增加固定自签名构建接入，该 commit 待 CI 复验。
 - Trime 首次 1.19.0 构建 `52229815961` 在链接阶段失败：`Code::kIndexCodeMaxLength` 在
   librime 1.19.0 头文件中为 `static const` 且缺少类外定义，Debug 构建 ODR-use 时未解析。
   为保持三端精确锁定 1.19.0，未修改 librime 源码，而是在 Trime Fork 的
@@ -114,7 +118,7 @@
 | Rust FFI/JNI 在客户端中的实际链接 | 未执行 | Phase 0 仅提供 C ABI 版本接口和单元测试，尚未接入客户端构建 |
 | 跨 Windows/macOS/Android 的 Rime 词库交叉合并 | 未执行 | 需要三个环境分别生成 `.userdb.txt` 并验证合并，列入 Phase 3 |
 | 设备配对、E2EE、WebSocket、剪贴板同步 | 未实现 | Phase 0 服务端明确返回未实现错误；Phase 1 实现后测试 |
-| 稳定自签名接入客户端构建 | 部分完成 | macOS 证书生成、临时 Keychain、`codesign` 已本地实测；Squirrel Makefile 仍只支持 Developer ID/notary 流程，Windows/Android 脚本未在目标平台实测；CI 签名 Secrets 尚未创建 |
+| 稳定自签名接入客户端构建 | 部分完成 | macOS 证书生成、独立钥匙串、探针、真实 Squirrel.app 重签与 DR 稳定性、Squirrel Makefile/CI 接线已本地验证；生产证书尚未生成、GitHub Secrets 尚未创建、带签名 CI 未实跑；Windows/Android 构建签名接入未做 |
 | 商业签名及正式渠道安装 | 未执行 | 无商业证书/Release Keystore；Phase 1 前保持开发验证包 |
 | Docker/Compose 实际运行与 1C1G 压测 | 本地未执行，CI 构建通过 | 本机无 Docker；部署环境和压测需单独验证 |
 

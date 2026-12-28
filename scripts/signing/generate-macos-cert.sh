@@ -1,29 +1,40 @@
 #!/usr/bin/env bash
+# Generate RimeFlow's long-lived self-signed macOS code signing identity.
+#
+# macOS TCC records app permissions against the designated requirement.
+# Ad-hoc signatures bind that requirement to a cdhash that changes on every
+# rebuild; a fixed certificate binds it to the certificate leaf instead, so
+# updates signed with the same certificate keep their permissions.
 
 set -euo pipefail
 
-name="${RIMEFLOW_MACOS_SIGNING_NAME:-RimeFlow Development Signing}"
+name="${RIMEFLOW_MACOS_SIGNING_NAME:-RimeFlow Stable Signing}"
 out_dir="${1:-${HOME}/.config/rimeflow/signing/macos}"
-days="${RIMEFLOW_SIGNING_CERT_DAYS:-3650}"
-passphrase="${RIMEFLOW_SIGNING_PASSPHRASE:-}"
+days="${RIMEFLOW_SIGNING_CERT_DAYS:-7300}"
+bits="${RIMEFLOW_SIGNING_KEY_BITS:-2048}"
 
-if [[ -z "${passphrase}" ]]; then
-  read -r -s -p "Signing key passphrase: " passphrase
-  printf '\n'
-fi
+p12="${out_dir}/rimeflow-macos-signing.p12"
+pass_file="${p12}.passphrase"
+cert="${out_dir}/rimeflow-macos-signing.crt"
+conf="${out_dir}/rimeflow-macos-signing.cnf"
 
-if [[ -z "${passphrase}" ]]; then
-  echo "Refusing to create an unencrypted signing key." >&2
+if [[ -e "${p12}" || -e "${pass_file}" || -e "${cert}" ]]; then
+  echo "Refusing to overwrite existing signing material in ${out_dir}." >&2
+  echo "Back up or move the existing files before generating a new certificate." >&2
   exit 1
 fi
 
 umask 077
 mkdir -p "${out_dir}"
 
-key="${out_dir}/rimeflow-macos-signing.key"
-cert="${out_dir}/rimeflow-macos-signing.crt"
-p12="${out_dir}/rimeflow-macos-signing.p12"
-conf="${out_dir}/rimeflow-macos-signing.cnf"
+passphrase="$(openssl rand -hex 16)"
+key="$(mktemp "${out_dir}/rimeflow-macos-key.XXXXXX")"
+cleanup() {
+  if [[ -e "${key}" ]]; then
+    rm "${key}"
+  fi
+}
+trap cleanup EXIT
 
 cat > "${conf}" <<EOF
 [req]
@@ -33,44 +44,54 @@ x509_extensions = code_signing
 
 [dn]
 CN = ${name}
-O = RimeFlow
 
 [code_signing]
 basicConstraints = critical, CA:FALSE
 keyUsage = critical, digitalSignature
-extendedKeyUsage = codeSigning
+extendedKeyUsage = critical, codeSigning
 subjectKeyIdentifier = hash
-authorityKeyIdentifier = keyid:always
 EOF
 
-openssl req -x509 -newkey rsa:3072 -sha256 -days "${days}" \
-  -keyout "${key}" -out "${cert}" -config "${conf}" \
-  -passout "pass:${passphrase}"
+openssl req -x509 -newkey "rsa:${bits}" -nodes -sha256 -days "${days}" \
+  -keyout "${key}" -out "${cert}" -config "${conf}"
 
 if openssl pkcs12 -help 2>&1 | grep -q -- "-legacy"; then
   openssl pkcs12 -export -legacy \
     -inkey "${key}" -in "${cert}" -out "${p12}" \
-    -name "${name}" -passin "pass:${passphrase}" -passout "pass:${passphrase}"
+    -name "${name}" -passout "pass:${passphrase}"
 else
   openssl pkcs12 -export \
     -inkey "${key}" -in "${cert}" -out "${p12}" \
-    -name "${name}" -passin "pass:${passphrase}" -passout "pass:${passphrase}"
+    -name "${name}" -passout "pass:${passphrase}"
 fi
 
-chmod 600 "${key}" "${cert}" "${p12}" "${conf}"
+printf '%s\n' "${passphrase}" > "${pass_file}"
+chmod 600 "${p12}" "${pass_file}" "${conf}"
+chmod 644 "${cert}"
+
+fingerprint="$(openssl x509 -in "${cert}" -noout -fingerprint -sha1 | sed 's/^.*=//')"
 
 cat <<EOF
-Created stable self-signed macOS code signing identity.
+Created RimeFlow stable self-signed macOS code signing identity.
 
 Identity name: ${name}
+SHA-1:         ${fingerprint}
 Certificate:   ${cert}
 PKCS#12:       ${p12}
+Passphrase:    ${pass_file}
 
-The identity is stable across rebuilds as long as the certificate and private key
-are reused. It is not a substitute for an Apple Developer ID: Gatekeeper will
-require users to explicitly trust this certificate, and notarization is unavailable.
+Back up the PKCS#12 file and its passphrase offline. Losing or replacing this
+certificate makes existing installations look like a new app, so users must
+grant permissions again.
 
-To use locally, import the PKCS#12 into your login keychain with the Keychain
-Access app (or 'security import') and allow codesign to use the key. Never commit
-the private key or PKCS#12 file.
+Local import and verification:
+  scripts/signing/import-mac-cert.sh "${p12}" "${pass_file}"
+
+GitHub Secrets (repo tianwening/rimeflow):
+  base64 -i "${p12}" | gh secret set MACOS_CERTIFICATE --repo tianwening/rimeflow
+  gh secret set MACOS_CERTIFICATE_PASSWORD --repo tianwening/rimeflow < "${pass_file}"
+
+The certificate is self-signed and not trusted by macOS. Gatekeeper will still
+warn; codesign and TCC use the stable certificate-bound identity. Never commit
+the PKCS#12 file, private key, or passphrase.
 EOF

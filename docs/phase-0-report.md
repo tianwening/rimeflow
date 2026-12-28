@@ -8,16 +8,18 @@
 
 Phase 0 的主仓库骨架、三个独立上游 Fork、递归 Submodule、Rust 公共模块、Hono/SQLite 服务端、
 Docker 配置、脚本、GitHub Actions 和项目文档已经建立。三端已统一锁定官方稳定版 librime
-`1.19.0`，并在 GitHub Actions 中完成原版构建与产物静态核验；稳定自签名生成脚本已加入，
-其中 macOS 生成与 `codesign` 路径已在本机实测。
+`1.19.0`，并在 GitHub Actions 中完成原版构建与产物静态核验；固定自签名方案（SayMint 同款）
+已加入，macOS 脚本、真实 Squirrel.app 重签与 designated requirement 稳定性已在本机实测，
+Squirrel Makefile/CI 已接入；签名 CI 仍需配置 GitHub Secrets 后实跑。
 
 当前仍不能宣称 Phase 0 的全部验收项通过，也不能把构建物称为 RimeFlow 正式版本：
 
 - 尚未做 Windows/macOS/Android 的系统安装、输入法注册、原版共存和真实输入测试。
 - Android 九宫格配置与雾凇拼音 `t9` 兼容性尚未通过；固定 Trime 标签不包含九宫格 preset。
 - 三端已统一 librime 1.19.0，但跨端 `.userdb.txt` 实际交叉合并尚未验证。
-- 没有 Apple Developer ID、Windows 商业代码签名证书和 Android Release Keystore；项目自签名
-  证书尚未创建和接入客户端构建，当前产物仍是未签名/ad-hoc。
+- 没有 Apple Developer ID、Windows 商业代码签名证书和 Android Release Keystore；macOS 固定
+  自签名脚本与 Squirrel 构建/CI 已接入，但生产证书/Secrets 尚未创建，当前 CI 产物仍是
+  未签名/ad-hoc；Windows/Android 构建签名接入未完成。
 - Phase 0 没有实现设备配对、端到端加密、WebSocket 同步、剪贴板同步或词库同步业务。
 
 因此技术路线可以继续推进，但应先完成第 13 节列出的环境受限验证和 Phase 1 安全设计门禁，
@@ -132,7 +134,7 @@ Submodule 记录 RimeFlow Fork 的固定 commit；Gradle、Cargo、npm 等依赖
 | 客户端 | 上游版本 | RimeFlow Fork / 子模块 commit | 内置 librime |
 | --- | --- | --- | --- |
 | Windows / Weasel | `0.18.0` | `f5941e0c582857d6058f22af2418eb293f827d47` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
-| macOS / Squirrel | `1.1.2` | `4ff28380fc82a7ca919fdc569ef40162a35297f8` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
+| macOS / Squirrel | `1.1.2` | `f8ec05c29a7c3e2ab5918996dc4cb4436462b279` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
 | Android / Trime | `v3.3.13` | `1232fe14606c39e39c53f315835709ff450de076` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
 
 `.github/upstream-pins.json` 以机器可读形式记录这些值；`scripts/verify-pins.mjs --remotes` 在
@@ -311,12 +313,21 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 
 - 未购买或创建 Apple Developer ID、Windows 商业代码签名证书、Android Release Keystore；
   未复用上游签名材料或私钥。
-- 已加入项目稳定自签名生成工具（`scripts/signing/`）：默认输出到用户目录，不写入仓库；
-  macOS 脚本已在临时目录/临时 Keychain 中实测，OpenSSL 4.1.1 与系统 LibreSSL 3.3.6 均可
-  生成并被 `codesign` 使用，Authority 稳定为 `RimeFlow Development Signing`；
-  `codesign --verify --strict` 通过，`spctl` 因证书未被系统信任而拒绝（预期）。
-  Windows PowerShell 脚本与 Android `keytool` 脚本已加入，但因当前环境非 Windows/缺少 JDK
-  尚未实测；Squirrel Makefile 仍固定使用 Developer ID 流程，客户端构建尚未接入自签名。
+- 已加入固定自签名工具（`scripts/signing/`）：默认输出到用户目录，不写入仓库。macOS 生成器
+  使用 CN=`RimeFlow Stable Signing`、RSA 2048、7300 天，Subject 仅保留 CN（实测加入 `O`
+  会让 `codesign` 生成 `certificate root`，纯 CN 才得到 SayMint 同款 `certificate leaf`）。
+  `import-mac-cert.sh` 使用独立钥匙串、仅授权 `/usr/bin/codesign`、不写登录钥匙串、不添加
+  信任设置；`check-sign-identity.sh` 以真实签名探针校验 `certificate leaf`。
+- 已完成真实 CI 产物重签验证：对 `Squirrel-1.1.2.pkg` 内的通用 `Squirrel.app` 使用临时
+  证书重签，`codesign --verify --deep --strict` 通过，Authority 为 `RimeFlow Stable Signing`；
+  修改资源模拟重建后 CDHash 变化而 designated requirement 保持
+  `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"..."` 不变；`spctl`
+  因证书未被系统信任而拒绝（预期）。
+- Squirrel Makefile 已支持 `RIMEFLOW_SIGN_IDENTITY` / `RIMEFLOW_SIGN_KEYCHAIN` 自签名路径，
+  `client-squirrel.yml` 已接入 Secrets 注入、构建后校验和临时钥匙串清理；生产证书与 GitHub
+  Secrets 尚未创建，带签名的 CI 构建尚未实跑。Windows PowerShell 脚本（默认更名为
+  `RimeFlow Stable Signing`）与 Android `keytool` 脚本已加入，但因当前环境非 Windows/
+  缺少 JDK 尚未实测，Weasel/Trime 构建签名接入未完成。
 - CI 产物签名/封装实查：
   - Weasel：NSIS PE32，Authenticode certificate table 为空，仍未签名。
   - Squirrel：PKG 无签名；内部 `Squirrel.app` 为 ad-hoc（`Sign to Run Locally`）签名，
@@ -330,6 +341,8 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
   Keystore、密码或私钥提交仓库。当前签名验证项为未完成，不据此宣称可发布。
 - 自签名边界：自签名证书可提供跨构建稳定的发布者身份，但不能替代 Apple 公证或商业 CA；
   macOS Gatekeeper 仍提示，Windows SmartScreen 仍可能警告，用户需明确信任证书或允许打开。
+  固定自签名保留 TCC 权限（从 ad-hoc 切换或更换证书时需重新授权一次），但未受信任证书下
+  `login.keychain-db` ACL 可能回退到 CDHash；同步密钥存储须在 Phase 1 单独验证。
 
 ## 11. 开源许可证分析结果
 
@@ -359,14 +372,15 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
   Phase 0 `/ws` 未实现响应；Dockerfile/Compose、非 root/只读根/数据卷约束。
 - 建立 bootstrap、remote 配置、pin 校验、上游检查、上游更新分支、客户端构建、许可证和
   Trime 资源检查脚本。
-- 建立 macOS/Windows/Android 稳定自签名证书/密钥生成脚本与使用文档；macOS 生成及
-  `codesign` 路径完成本地实测。
+- 建立 macOS/Windows/Android 固定自签名证书/密钥生成脚本与使用文档；macOS 证书生成、
+  独立钥匙串导入/检查/清理、真实 Squirrel.app 重签与 DR 稳定性完成本地实测，并接入
+  Squirrel Makefile/CI（生产 Secrets 待配置）。
 - 建立仓库完整性、Rust、服务端、安全审计、上游检查、三端原版构建和标签草稿发布工作流。
 - 建立中文产品/架构/仓库/协议/安全/剪贴板/词库/构建/部署/签名/测试/许可证/路线图文档。
 - 补充同步拓扑与数据边界设计：本地优先、用户自托管 VPS/NAS、可选局域网直连/托管实例，
   明确不上传按键记录与未授权输入内容。
-- 本地完成 Rust、服务端、pin、许可证、macOS 自签名及服务端进程级冒烟验证；CI 完成统一
-  librime 1.19.0 的三端原版构建并静态检查产物。
+- 本地完成 Rust、服务端、pin、许可证、macOS 固定自签名与真实 Squirrel.app 重签、服务端
+  进程级冒烟验证；CI 完成统一 librime 1.19.0 的三端原版构建并静态检查产物。
 
 ## 13. 未完成工作及阻塞原因
 
@@ -379,7 +393,7 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 | 跨端 librime 词库快照实际合并 | 未执行 | 需三种架构/环境及真实 `.userdb.txt` 交叉测试，Phase 3 |
 | Rust/FFI/JNI 客户端实际链接 | 未执行 | Phase 0 仅完成 C ABI 版本接口；Phase 1/2 接入 |
 | 设备配对/E2EE/同步/剪贴板业务 | 未实现 | 本项目按阶段计划，Phase 1 前不提前实现 |
-| Windows/macOS/Android 稳定自签名接入构建 | 部分完成 | macOS 脚本已本地实测；Squirrel/Weasel 构建签名接入、Windows/Android 脚本实测与 CI Secrets 创建未完成 |
+| Windows/macOS/Android 固定自签名接入构建 | 部分完成 | macOS 脚本、独立钥匙串、真实 Squirrel.app 重签与 DR 稳定性、Squirrel Makefile/CI 接线已验证；生产 Secrets 未创建、带签名 CI 未实跑；Windows/Android 构建签名接入未完成 |
 | Windows/macOS/Android 正式安装与商业签名 | 未执行 | 无商业证书/Release Keystore；不购买，使用开发验证包并记录系统提示 |
 | Docker Compose 实际运行和低配 VPS 压测 | 本地未执行 | 本地无 Docker；CI 仅验证 Compose 配置和镜像构建 |
 | 完整 AGPL 正文、SBOM 与第三方 NOTICE | 未完成 | 正式发布前的合规工作；`server/LICENSE` 需补全 |

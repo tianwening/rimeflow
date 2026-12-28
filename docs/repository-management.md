@@ -16,7 +16,7 @@
 | 客户端 | 子模块路径 | 上游发布 | 固定 commit | 内置 librime |
 | --- | --- | --- | --- | --- |
 | Weasel | `clients/windows` | `0.18.0` | `f5941e0c582857d6058f22af2418eb293f827d47` | `1.19.0` |
-| Squirrel | `clients/macos` | `1.1.2` | `4ff28380fc82a7ca919fdc569ef40162a35297f8` | `1.19.0` |
+| Squirrel | `clients/macos` | `1.1.2` | `f8ec05c29a7c3e2ab5918996dc4cb4436462b279` | `1.19.0` |
 | Trime | `clients/android` | `v3.3.13` | `1232fe14606c39e39c53f315835709ff450de076` | `1.19.0` |
 
 机器可读版本记录位于 `.github/upstream-pins.json`，由 `scripts/verify-pins.mjs` 校验。

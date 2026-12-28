@@ -1,5 +1,5 @@
 param(
-  [string]$Subject = "CN=RimeFlow Development Signing, O=RimeFlow",
+  [string]$Subject = "CN=RimeFlow Stable Signing, O=RimeFlow",
   [string]$OutputDir = (Join-Path $HOME ".config\rimeflow\signing\windows"),
   [int]$Years = 5,
   [System.Security.SecureString]$PfxPassword = $null
@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $cert = New-SelfSignedCertificate `
   -Type CodeSigningCert `
   -Subject $Subject `
-  -FriendlyName "RimeFlow Development Signing" `
+  -FriendlyName "RimeFlow Stable Signing" `
   -CertStoreLocation "Cert:\CurrentUser\My" `
   -KeyExportPolicy Exportable `
   -KeyAlgorithm RSA `

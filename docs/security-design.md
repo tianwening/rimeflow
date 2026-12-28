@@ -131,7 +131,10 @@
 ### 7.1 本地存储
 
 - Windows：优先使用 DPAPI-NG/系统凭据保护密钥包裹；具体 API 在实现前验证未特权用户边界。
-- macOS：使用 Keychain，限制仅对应应用/辅助进程访问。
+- macOS：优先使用 Keychain，限制仅对应应用/辅助进程访问。固定自签名证书可稳定 TCC 权限，
+  但证书未受系统信任时，登录钥匙串 ACL 可能回退到 CDHash 匹配，导致更新后重复弹窗；
+  Phase 1 必须实测设备身份密钥的存储与升级行为，评估独立受保护密钥文件（0600 权限与用户
+  目录 ACL）或未来 Developer ID 方案，不能把 TCC 权限保留等同于 Keychain ACL 保留。
 - Android：使用 Android Keystore 包裹设备私钥或本地数据库密钥；需处理设备锁、备份和
   不可导出密钥限制。
 - 其他数据（历史、缓存）可加密后放入应用私有目录；不把密钥放入 SharedPreferences/INI。

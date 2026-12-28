@@ -119,7 +119,17 @@ cd clients/macos
 ARCHS='arm64 x86_64' BUILD_UNIVERSAL=1 ./action-build.sh archive
 ```
 
-没有 `DEV_ID` 时生成未经过 Developer ID 签名/公证的验证包；不要把它当成正式发布包。
+没有 `DEV_ID` 且未设置 `RIMEFLOW_SIGN_IDENTITY` 时生成 ad-hoc/未公证的验证包；
+不要把它当成正式发布包。使用项目固定自签名身份时：
+
+```sh
+make package \
+  RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing" \
+  RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain-db"
+```
+
+证书生成、独立钥匙串导入、CI Secrets 与 TCC/钥匙串边界见
+[签名与发布](signing-and-release.md) 和 `scripts/signing/README.md`。
 包输出位于 `clients/macos/package`。
 
 本仓库脚本：

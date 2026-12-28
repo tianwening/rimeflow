@@ -42,21 +42,43 @@ Keystore。
 
 ### 2.1 macOS 自签名
 
-- 脚本生成长有效期自签名 Code Signing 证书，默认 Common Name 为
-  `RimeFlow Development Signing`，同时导出加密的 PKCS#12 供本地 Keychain 或 CI 使用。
-- 构建时使用固定身份名签名，例如 `codesign --sign "RimeFlow Development Signing"`；
-  同一证书与私钥可长期复用，`codesign -dv` 显示的 Authority 保持稳定。
-- 已在 macOS 本机实测（OpenSSL 4.1.1 与系统 LibreSSL 3.3.6 均验证）：脚本生成的证书可导入
-  临时 Keychain，并由 `codesign` 成功签名；`codesign --verify --strict` 通过，但 `spctl`
-  因证书未被系统信任而拒绝，这是预期行为。
-- **尚未完成**：Squirrel 上游 `package/sign_app` 目前固定使用 Developer ID 名称并附带
-  `--options runtime --timestamp` 和 notarytool 流程，尚未改造成支持自签名身份；
-  接入前 Squirrel CI 产物仍是原有的未签名/ad-hoc 构建，不能宣称已使用稳定自签名发布。
+采用与 SayMint 相同的固定自签名模型，核心是让 designated requirement 从随构建变化的
+`cdhash` 变为稳定的 `certificate leaf`：
+
+- `scripts/signing/generate-macos-cert.sh` 生成长期自签名 Code Signing 证书：
+  CN=`RimeFlow Stable Signing`，RSA 2048，有效期 7300 天；Subject 仅保留 CN
+  （不加 `O`/`OU` 或 `authorityKeyIdentifier`，否则 `codesign` 会生成
+  `certificate root` 而非 `certificate leaf`）。同时导出加密 PKCS#12 和随机口令文件，
+  默认写入 `~/.config/rimeflow/signing/macos/`。
+- `scripts/signing/import-mac-cert.sh` 把证书导入独立钥匙串
+  `~/Library/Keychains/rimeflow-signing.keychain-db`，不写入 `login.keychain-db`；
+  导入时仅授权 `/usr/bin/codesign` 并设置 partition list，不添加系统信任设置；
+  支持幂等导入、`--check` 和 `--cleanup`。
+- `scripts/signing/check-sign-identity.sh` 通过真实签名探针验证私钥可用，并断言
+  requirement 绑定 `certificate leaf`；失败直接退出，不静默回退 ad-hoc。
+- `clients/macos/package/sign_app_self_signed` 与 Makefile 已接入：
+  `RIMEFLOW_SIGN_IDENTITY` / `RIMEFLOW_SIGN_KEYCHAIN` 存在时用
+  `codesign --force --deep --timestamp=none` 重签 `Squirrel.app`，随后校验签名、Authority、
+  非 ad-hoc 与 `certificate leaf`；不调用 Developer ID、notarization、stapler 或 `spctl`。
+- `client-squirrel.yml` 在非 PR 构建中通过 `MACOS_CERTIFICATE` /
+  `MACOS_CERTIFICATE_PASSWORD` 注入证书，构建后再次校验，结束时清理临时钥匙串与密钥文件；
+  `workflow_call` 强制要求签名，缺少 Secrets 直接失败。`pull_request` 保持 unsigned/ad-hoc。
+- 本地已完成真实 CI 产物重签验证：以临时证书重签上一轮 `Squirrel-1.1.2.pkg` 内的通用
+  `Squirrel.app`，`codesign --verify --deep --strict` 通过，
+  `Authority=RimeFlow Stable Signing`，requirement 为
+  `identifier "im.rime.inputmethod.Squirrel" and certificate leaf = H"..."`；
+  修改资源模拟重建后 CDHash 变化，但 requirement 完全不变；`spctl` 拒绝符合预期。
+- **尚未完成**：生产证书尚未生成/写入 GitHub Secrets，因此带签名的 Squirrel CI 构建尚未实跑。
+- **关键边界**：固定自签名可保留 TCC 权限（辅助功能、麦克风等），但从 ad-hoc 升级到固定证书
+  版本时用户需重新授权一次；且 `login.keychain-db` ACL 对不受信任证书可能回退到 CDHash
+  匹配，更新后仍可能弹密码框。同步密钥存储需在 Phase 1 单独验证，不能承诺所有钥匙串项
+  自动继承。
 
 ### 2.2 Windows 自签名
 
-- 脚本使用 `New-SelfSignedCertificate -Type CodeSigningCert` 生成 RSA 3072 自签名证书，
-  导出 `.cer` 与受口令保护的 `.pfx`，并打印稳定指纹。
+- 脚本使用 `New-SelfSignedCertificate -Type CodeSigningCert` 生成 RSA 3072 自签名证书
+  （默认 Subject：`CN=RimeFlow Stable Signing, O=RimeFlow`），导出 `.cer` 与受口令保护的
+  `.pfx`，并打印稳定指纹。
 - 使用 `signtool sign /fd SHA256 /f <pfx> /p <passphrase>` 对 Weasel 的 EXE/DLL/安装包
   逐个签名；不要在 CI 日志中回显口令或 PFX 内容。
 - 用户或设备需将 `.cer` 导入“受信任的根证书颁发机构”和“受信任的发布者”后，才会在本机
@@ -79,9 +101,13 @@ Keystore。
 ### 3.1 无付费证书构建
 
 - 使用完整 Xcode 构建 `Squirrel.app`。
-- `make package` 在没有 `DEV_ID` 时不执行 Developer ID 签名、公证和 stapling。
-- 稳定自签名的目标是替代 Ad-hoc signing；在 Squirrel 签名适配完成前，仍只验证
-  Ad-hoc/未签名构建。重新编译后的官方程序不能依赖原官方签名。
+- `make package` 在没有 `DEV_ID` 且没有 `RIMEFLOW_SIGN_IDENTITY` 时保留上游 ad-hoc 构建，
+  不执行 Developer ID 签名、公证和 stapling。
+- 设置 `RIMEFLOW_SIGN_IDENTITY`（以及可选的 `RIMEFLOW_SIGN_KEYCHAIN`）时走稳定自签名路径，
+  由 `package/sign_app_self_signed` 重签应用；`DEV_ID` 与该变量互斥，上游 Developer ID
+  路径保持不变。
+- 外层 `.pkg` 当前保持未签名；自签名包不能公证，Gatekeeper 仍会提示。重新编译后的官方
+  程序不能依赖原官方签名。
 - 官方工程 entitlement 当前包含网络客户端、禁用 library validation 和关闭 App Sandbox；
   RimeFlow 集成时需重新审查最小权限，不要直接扩大 entitlement。
 - 目标部署版本为 macOS 13.0，CI 尽量验证 arm64 与 x86_64；实际 Intel/Apple Silicon 安装
@@ -95,6 +121,8 @@ Keystore。
 - 不要求用户关闭 Gatekeeper、SIP 或其他系统安全机制。
 - 未签名/临时签名包的 Gatekeeper 提示、右键打开或系统设置授权流程必须按目标 macOS
   版本记录；不得把绕过安全机制写成推荐步骤。
+- 固定自签名保留 TCC 授权的机制与边界见 2.1：首次从 ad-hoc 切换或更换证书后需重新授权；
+  配置 GitHub Secrets 后由 CI 验证签名包，不能把未签名的 PR 产物当作发布包。
 - 若系统对输入法作为系统组件提出签名/权限限制，Phase 0/1 验证结果决定是否必须调整签名策略，
   不得通过复用官方开发者私钥规避。
 
@@ -166,8 +194,9 @@ RimeFlow 正式版必须生成并固定新的 CLSID/Profile GUID、注册表根�
 3. 三个客户端工作流构建成功并保留产物哈希。
 4. 运行安装、升级、卸载、共存和基本输入测试。
 5. 对 Phase 1 之后版本执行协议、安全、加密和跨端同步测试。
-6. 签名：Android Release 必须使用项目 Release Keystore；macOS/Windows 统一使用项目稳定
-   自签名身份或未来已批准的商业证书，禁止用 ad-hoc 身份作为正式发布签名。
+6. 签名：Android Release 必须使用项目 Release Keystore；macOS 草稿发布要求配置固定自签名
+   Secrets 并校验 `certificate leaf`；Windows 构建签名接入完成前仍须显式标记为开发验证。
+   禁止用 ad-hoc 身份作为正式发布签名。
 7. 生成 SBOM/第三方许可证清单和发布说明。
 8. 版本标签触发 `.github/workflows/release-draft.yml`，只创建草稿预发布。
 9. 至少一名维护者人工下载草稿产物复验后，才手动公开。

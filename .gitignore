@@ -26,8 +26,12 @@
 *.keystore
 *.key
 *.cer
+*.crt
+*.der
+*.pem
 *.p12
 *.pfx
+*.passphrase
 *.mobileprovision
 keystore.properties
 key.properties

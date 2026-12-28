@@ -2,10 +2,23 @@ name: Squirrel upstream build
 
 on:
   workflow_call:
+    inputs:
+      require_signing:
+        description: Require MACOS_CERTIFICATE and MACOS_CERTIFICATE_PASSWORD
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      require_signing:
+        description: Fail instead of building unsigned when signing secrets are missing
+        required: false
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "clients/macos"
+      - "scripts/signing/**"
       - ".github/workflows/client-squirrel.yml"
 
 permissions:
@@ -17,6 +30,7 @@ jobs:
     env:
       ARCHS: "arm64 x86_64"
       SQUIRREL_BUNDLED_RECIPES: "lotem/rime-octagram-data lotem/rime-octagram-data@hant"
+      RIMEFLOW_MACOS_SIGNING_NAME: "RimeFlow Stable Signing"
     defaults:
       run:
         working-directory: clients/macos
@@ -28,12 +42,93 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Detect macOS signing secrets
+        id: signing
+        working-directory: .
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          REQUIRE_SIGNING: ${{ inputs.require_signing }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            echo "enabled=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Pull request builds remain unsigned/ad-hoc; signing secrets are not used."
+            exit 0
+          fi
+          if [[ -n "${MACOS_CERTIFICATE}" && -n "${MACOS_CERTIFICATE_PASSWORD}" ]]; then
+            echo "enabled=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if [[ "${REQUIRE_SIGNING}" == "true" ]]; then
+            echo "::error::MACOS_CERTIFICATE and MACOS_CERTIFICATE_PASSWORD are required for this build."
+            exit 1
+          fi
+          echo "enabled=false" >> "${GITHUB_OUTPUT}"
+          echo "::notice::Signing secrets are unavailable; building an unsigned/ad-hoc Squirrel package."
+
+      - name: Import macOS stable self-signed identity
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: .
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p12="${RUNNER_TEMP}/rimeflow-macos-signing.p12"
+          pass_file="${p12}.passphrase"
+          keychain="${RUNNER_TEMP}/rimeflow-signing.keychain-db"
+          printf '%s' "${MACOS_CERTIFICATE}" | python3 -c 'import base64,sys,pathlib; pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(sys.stdin.read()))' "${p12}"
+          printf '%s' "${MACOS_CERTIFICATE_PASSWORD}" > "${pass_file}"
+          chmod 600 "${p12}" "${pass_file}"
+          bash "${GITHUB_WORKSPACE}/scripts/signing/import-mac-cert.sh" "${p12}" "${pass_file}" "${keychain}"
+          {
+            echo "RIMEFLOW_SIGN_IDENTITY=${RIMEFLOW_MACOS_SIGNING_NAME}"
+            echo "RIMEFLOW_SIGN_KEYCHAIN=${keychain}"
+          } >> "${GITHUB_ENV}"
+
       - name: Build Squirrel package
         run: ./action-build.sh archive
 
-      - name: Upload unsigned installer artifact
+      - name: Verify stable self-signed app signature
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          app="${PWD}/build/Build/Products/Release/Squirrel.app"
+          codesign --verify --deep --strict --verbose=2 "${app}"
+          details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
+          printf '%s\n' "${details}"
+          printf '%s\n' "${details}" | grep -Fqx "Authority=${RIMEFLOW_MACOS_SIGNING_NAME}"
+          if printf '%s\n' "${details}" | grep -q "flags=.*adhoc"; then
+            echo "::error::Squirrel.app fell back to an ad-hoc signature."
+            exit 1
+          fi
+          requirement="$(codesign -d -r- "${app}" 2>&1)"
+          printf '%s\n' "${requirement}"
+          if [[ "${requirement}" != *"certificate leaf"* ]]; then
+            echo "::error::Squirrel.app designated requirement is not certificate-bound."
+            exit 1
+          fi
+
+      - name: Upload Squirrel installer artifact
         uses: actions/upload-artifact@v7
         with:
-          name: rimeflow-squirrel-unsigned
+          name: rimeflow-squirrel-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'unsigned' }}
           if-no-files-found: error
           path: clients/macos/package/Squirrel-*.pkg
+
+      - name: Clean up macOS signing material
+        if: always() && steps.signing.outputs.enabled == 'true'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          keychain="${RUNNER_TEMP}/rimeflow-signing.keychain-db"
+          p12="${RUNNER_TEMP}/rimeflow-macos-signing.p12"
+          pass_file="${p12}.passphrase"
+          bash "${GITHUB_WORKSPACE}/scripts/signing/import-mac-cert.sh" --cleanup "${keychain}"
+          if [[ -e "${p12}" ]]; then
+            rm "${p12}"
+          fi
+          if [[ -e "${pass_file}" ]]; then
+            rm "${pass_file}"
+          fi
