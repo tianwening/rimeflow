@@ -63,7 +63,7 @@
 
 | 工作流 | Run ID | 提交 | 结果 | 实际覆盖 |
 | --- | --- | --- | --- | --- |
-| Repository integrity | `52231722854` | `a390d08` | 通过 | 递归检出、remote 配置、pin/librime 统一校验、许可证、Trime 资源检查 |
+| Repository integrity | `52236235626` | `476051a` | 通过 | 递归检出、remote 配置、pin/librime 统一校验（含浅克隆祖先检查）、许可证、Trime 资源检查 |
 | Rust public packages | `52224681361` | `8bca620` | 通过 | `cargo fmt --check`、Clippy、5 个测试 |
 | Server | `52224849571` | `d87f7d5` | 通过 | 安装、typecheck、4 个测试、构建、`docker compose config -q`、Docker 镜像构建 |
 | Dependency and security checks | `52224719363` | `8bca620` | 通过 | `cargo audit` 与 Node production audit；PR 专用的 dependency review 在手动触发时跳过 |
@@ -87,6 +87,9 @@
   第一次被 macOS runner 容量不足取消（非代码错误），重排队后构建通过。
 - 历史基线 run `52226919958`（Weasel + librime 1.13.1）、`52224706090`（Squirrel +
   1.16.0）、`52224710544`（Trime + 1.17.0）已被上述统一 1.19.0 的运行取代。
+- `52231722854` 在 `a390d08` 上通过仓库完整性；当前 `main`（含校验脚本浅克隆修复）由
+  `52236235626` 复验通过。此前 `52235541528` / `52235873582` 的失败仅因 CI 浅克隆缺少
+  `base_commit` 历史，已通过按需浅取 tag/提交历史修复，不是 pin 或构建错误。
 - 早先的 Server run `52224681286` 因容器内 pnpm 版本漂移失败；`d87f7d5` 已固定
   `packageManager`/Corepack 版本并复制 `pnpm-workspace.yaml`，新的 run `52224849571` 已通过。
 
