@@ -10,9 +10,10 @@
       "upstream": "rime/weasel",
       "upstream_url": "https://github.com/rime/weasel.git",
       "ref": "0.18.0",
-      "commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
-      "librime_version": "1.13.1",
-      "librime_commit": "1c23358157934bd6e6d6981f0c0164f05393b497"
+      "base_commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
+      "commit": "f5941e0c582857d6058f22af2418eb293f827d47",
+      "librime_version": "1.19.0",
+      "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     },
     {
       "id": "macos",
@@ -22,9 +23,10 @@
       "upstream": "rime/squirrel",
       "upstream_url": "https://github.com/rime/squirrel.git",
       "ref": "1.1.2",
-      "commit": "876adebaf2f612951dcdca8a591de65401222b9a",
-      "librime_version": "1.16.0",
-      "librime_commit": "a251145d3aafa33871824a40bbec04c966bd8b56"
+      "base_commit": "876adebaf2f612951dcdca8a591de65401222b9a",
+      "commit": "040d1b66bea0bf95489ed2a300bac7fadd54e2c9",
+      "librime_version": "1.19.0",
+      "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     },
     {
       "id": "android",
@@ -34,9 +36,10 @@
       "upstream": "osfans/trime",
       "upstream_url": "https://github.com/osfans/trime.git",
       "ref": "v3.3.13",
-      "commit": "b5cad1a49095a3652e9188982de400ca3a653f37",
-      "librime_version": "1.17.0-73-g56737cd2",
-      "librime_commit": "56737cd29a4d393a104a2098ece3697aa2810465"
+      "base_commit": "b5cad1a49095a3652e9188982de400ca3a653f37",
+      "commit": "0dfa570384df940e96ba24fb02dc08864aeac293",
+      "librime_version": "1.19.0",
+      "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     }
   ]
 }
