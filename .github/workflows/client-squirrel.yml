@@ -13,6 +13,11 @@ on:
         required: false
         type: string
         default: macos-latest
+      rimeflow_build:
+        description: Build the isolated RimeFlow.app identity instead of upstream Squirrel.app
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       require_signing:
@@ -25,6 +30,11 @@ on:
         required: false
         type: string
         default: macos-latest
+      rimeflow_build:
+        description: Build the isolated RimeFlow.app identity instead of upstream Squirrel.app
+        required: false
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "clients/macos"
@@ -42,6 +52,9 @@ jobs:
       SQUIRREL_BUNDLED_RECIPES: "lotem/rime-octagram-data lotem/rime-octagram-data@hant"
       RIMEFLOW_MACOS_SIGNING_NAME: "RimeFlow Stable Signing"
       RIMEFLOW_MACOS_SIGNING_CERT_SHA1: "f22e2c9b378da2f66315b4c3310a65e03bbe02f3"
+      RIMEFLOW_BUILD: ${{ inputs.rimeflow_build && '1' || '0' }}
+      RIMEFLOW_APP_NAME: ${{ inputs.rimeflow_build && 'RimeFlow' || 'Squirrel' }}
+      RIMEFLOW_BUNDLE_ID: ${{ inputs.rimeflow_build && 'io.github.tianwening.rimeflow.inputmethod' || 'im.rime.inputmethod.Squirrel' }}
     defaults:
       run:
         working-directory: clients/macos
@@ -101,11 +114,19 @@ jobs:
       - name: Build Squirrel package
         run: ./action-build.sh archive
 
+      - name: Verify macOS bundle contents
+        working-directory: .
+        run: |
+          set -euo pipefail
+          bash scripts/verify-macos-app.sh \
+            "clients/macos/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app" \
+            "${RIMEFLOW_BUNDLE_ID}"
+
       - name: Verify stable self-signed app signature
         if: steps.signing.outputs.enabled == 'true'
         run: |
           set -euo pipefail
-          app="${PWD}/build/Build/Products/Release/Squirrel.app"
+          app="${PWD}/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
           codesign --verify --deep --strict --verbose=2 "${app}"
           details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
           printf '%s\n' "${details}"
@@ -126,12 +147,12 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Squirrel installer artifact
+      - name: Upload macOS installer artifact
         uses: actions/upload-artifact@v7
         with:
-          name: rimeflow-squirrel-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'unsigned' }}
+          name: rimeflow-${{ inputs.rimeflow_build && 'macos' || 'squirrel' }}-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'unsigned' }}
           if-no-files-found: error
-          path: clients/macos/package/Squirrel-*.pkg
+          path: clients/macos/package/${{ env.RIMEFLOW_APP_NAME }}-*.pkg
 
       - name: Clean up macOS signing material
         if: always() && steps.signing.outputs.enabled == 'true'

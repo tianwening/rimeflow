@@ -29,10 +29,13 @@ fi
 case "$(uname -s)" in
   Darwin)
     printf '\nmacOS client prerequisites:\n'
-    if command -v xcodebuild >/dev/null 2>&1; then
+    if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
       xcodebuild -version 2>&1 | head -n 3 || true
+    elif [ -d /Applications/Xcode.app/Contents/Developer ]; then
+      printf 'Xcode available at /Applications/Xcode.app (active xcode-select points elsewhere)\n'
+      DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -version 2>&1 | head -n 3 || true
     else
-      printf 'xcodebuild missing\n'
+      printf 'xcodebuild unavailable: install full Xcode or set DEVELOPER_DIR\n'
     fi
     printf 'swift: '
     swift --version 2>&1 | head -n 1 || true

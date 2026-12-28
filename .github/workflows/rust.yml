@@ -35,3 +35,25 @@ jobs:
 
       - name: Run protocol and core tests
         run: cargo test --manifest-path packages/Cargo.toml --workspace
+
+  macos-ffi:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust with both macOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Build universal Sync Core and verify Swift FFI
+        run: scripts/verify-macos-ffi.sh
+
+      - name: Upload universal Sync Core libraries
+        uses: actions/upload-artifact@v7
+        with:
+          name: rimeflow-sync-core-macos-universal
+          if-no-files-found: error
+          path: |
+            packages/target/macos-universal/librimeflow_sync_core.a
+            packages/target/macos-universal/librimeflow_sync_core.dylib
