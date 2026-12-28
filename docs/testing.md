@@ -66,7 +66,7 @@
 
 | 工作流 | Run ID | 提交 | 结果 | 实际覆盖 |
 | --- | --- | --- | --- | --- |
-| Repository integrity | `52236235626` | `476051a` | 通过 | 递归检出、remote 配置、pin/librime 统一校验（含浅克隆祖先检查）、许可证、Trime 资源检查 |
+| Repository integrity | `52239283238` | `632962c` | 通过 | 递归检出、remote 配置、新 Squirrel pin 与 librime 统一校验、许可证、Trime 资源检查 |
 | Rust public packages | `52224681361` | `8bca620` | 通过 | `cargo fmt --check`、Clippy、5 个测试 |
 | Server | `52224849571` | `d87f7d5` | 通过 | 安装、typecheck、4 个测试、构建、`docker compose config -q`、Docker 镜像构建 |
 | Dependency and security checks | `52224719363` | `8bca620` | 通过 | `cargo audit` 与 Node production audit；PR 专用的 dependency review 在手动触发时跳过 |
@@ -96,6 +96,8 @@
   `base_commit` 历史，已通过按需浅取 tag/提交历史修复，不是 pin 或构建错误。
 - 早先的 Server run `52224681286` 因容器内 pnpm 版本漂移失败；`d87f7d5` 已固定
   `packageManager`/Corepack 版本并复制 `pnpm-workspace.yaml`，新的 run `52224849571` 已通过。
+- `632962c` 的 Squirrel unsigned 复验 `52239290341` 已触发，记录时仍在等待 macOS runner；
+  带签名的 CI 需先生成生产证书并配置 GitHub Secrets，尚未执行。
 
 ## 5. CI 产物静态核验
 

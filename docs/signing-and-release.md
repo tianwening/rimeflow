@@ -12,8 +12,9 @@ Phase 0 不购买商业证书，也不复用官方签名身份。现阶段只生
 APK 可使用标准 Debug Keystore，正式发布前必须创建并安全保存 RimeFlow 自己的 Release
 Keystore。
 
-对于 macOS 与 Windows，正式构建不再使用 ad-hoc 签名（`codesign --sign -` 或完全
-未签名），而是使用**项目自行生成、长期复用、可跨构建保持身份稳定**的自签名代码签名证书：
+目标策略是 macOS 与 Windows 的正式构建不再使用 ad-hoc 签名（`codesign --sign -` 或完全
+未签名），而是使用**项目自行生成、长期复用、可跨构建保持身份稳定**的自签名代码签名证书。
+当前 macOS/Squirrel 已完成接入与本地真实产物验证，Windows/Android 构建签名接入待完成：
 
 | 方案 | 身份稳定性 | 系统默认信任 | 适用场景 |
 | --- | --- | --- | --- |
