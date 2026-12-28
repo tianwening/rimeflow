@@ -231,10 +231,10 @@ jobs:
           @(
             '### RimeFlow Weasel signing'
             ''
-            "- Signer SHA-1: `$env:RIMEFLOW_WINDOWS_SIGNING_SHA1`"
+            "- Signer SHA-1: $($env:RIMEFLOW_WINDOWS_SIGNING_SHA1)"
             "- Signed artifacts: $($artifacts.Count)"
-            "- Installer: `$($report.installer_path)`"
-            "- Installer SHA-256: `$($report.installer_sha256)`"
+            "- Installer: $($report.installer_path)"
+            "- Installer SHA-256: $($report.installer_sha256)"
             "- Installer size: $($report.installer_size_bytes) bytes"
           ) >> $env:GITHUB_STEP_SUMMARY
 
