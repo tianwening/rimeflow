@@ -132,32 +132,73 @@ codesign --verify --deep --strict /path/to/Squirrel.app
 
 ## Windows
 
-在 PowerShell 中生成自签名 Code Signing 证书、`.cer` 和受口令保护的 `.pfx`：
+Windows 使用一张长期固定的自签名 Code Signing 证书，签名身份跨构建不变。生成命令：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/signing/generate-windows-cert.ps1
 ```
 
 默认输出到 `%USERPROFILE%\.config\rimeflow\signing\windows\`，默认 Subject 为
-`CN=RimeFlow Stable Signing, O=RimeFlow`，有效期 5 年。脚本会打印稳定指纹。
+`CN=RimeFlow Stable Signing, O=RimeFlow`，RSA 3072，有效期 20 年。脚本拒绝覆盖既有材料；
+未从环境提供口令时会随机生成口令并写入仅当前用户可读的 `.pfx.passphrase`，同时打印稳定指纹。
+必须离线备份 `.pfx` 和 `.pfx.passphrase`，丢失、替换或更换 Subject 都会改变发布者身份。
 
-签名示例：
+2026-12-28 已在 Windows 主机生成项目生产证书，并配置 GitHub Secrets：
+
+- Subject：`CN=RimeFlow Stable Signing, O=RimeFlow`
+- SHA-1：`495491888456310D5F086EE86472320A28D8508E`
+- SHA-256：`44333AC37481FD263606B604E4B43403ACC2FC9630794F9D201F051CCD67FE92`
+- 有效期至：2046-12-28
+- GitHub Secrets：`WINDOWS_SIGNING_PFX_BASE64`、`WINDOWS_SIGNING_PFX_PASSPHRASE`
+
+### 签名 Weasel 产物
+
+`scripts/signing/sign-windows-artifacts.ps1` 负责导入 PFX、签名、校验签名者，并在结束时移除
+临时导入到 `Cert:\CurrentUser\My` 的证书。口令不传给 `signtool` 命令行，而是从受保护的
+口令文件读入后用于 `Import-PfxCertificate`，再按固定 SHA-1 选择签名证书：
 
 ```powershell
-signtool sign /fd SHA256 /f rimeflow-windows-signing.pfx /p "<passphrase>" <file>
+powershell -ExecutionPolicy Bypass -File scripts/package-windows-weasel.ps1 `
+  -WeaselRoot D:\Project\rimeflow\clients\windows `
+  -ExpectedThumbprint 495491888456310D5F086EE86472320A28D8508E `
+  -PfxPath $HOME\.config\rimeflow\signing\windows\rimeflow-windows-signing.pfx `
+  -PassphraseFile $HOME\.config\rimeflow\signing\windows\rimeflow-windows-signing.pfx.passphrase
 ```
 
+该打包器在 `build.bat arm64` 生成二进制后，先签 `WeaselServer.exe`、`WeaselDeployer.exe`、
+`WeaselSetup.exe`、`weasel.dll`、`weaselx64.dll`、`Win32` 下对应可执行文件（存在时也包含
+ARM64 DLL），再调用 NSIS 生成安装包，最后签安装包本身。不会重新签第三方 `rime.dll`、
+`WinSparkle.dll`、`7z` 或 `curl` 文件。
+
+`client-weasel.yml` 使用同一脚本与固定 SHA-1：`workflow_call` 默认要求签名，手动触发默认在
+缺少 Secrets 时构建 `rimeflow-weasel-unsigned`，`pull_request` 始终不签名。构建完成会再次
+检查签名者指纹，报告上传为 `rimeflow-weasel-signing-report`，并在结束时逐个清理临时 PFX
+与口令文件。此次工作流修改尚未提交，因此还没有新的 signed CI run 记录。
+
+### 已验证结果与信任边界
+
 Windows 没有 macOS TCC 的等价机制；固定证书的作用是让 Authenticode 发布者身份和文件签名
-跨构建稳定。用户或设备将 `.cer` 导入“受信任的根证书颁发机构”和“受信任的发布者”后，本机
-才会显示为受信任发布者；SmartScreen 仍可能对下载包提示。
+跨构建稳定。2026-12-28 在 Windows 11 实机验证：
 
-CI Secrets 约定：
+- 7 个 Weasel 自有 EXE/DLL 与最终安装包均由固定证书签名，签名者 SHA-1 始终为
+  `495491888456310D5F086EE86472320A28D8508E`；重复签名与重新打包后文件哈希会变化，但
+  证书指纹不变。
+- `Get-AuthenticodeSignature` 识别到正确签名者；状态为 `UnknownError` 仅因为自签名根尚未
+  被用户信任。`signtool verify /pa` 同样报告 “root certificate which is not trusted”。
+- 对签名文件篡改一个字节后状态变为 `HashMismatch`，证明摘要校验生效。
+- PFX 路径签名测试后 `Cert:\CurrentUser\My` 中没有残留证书；签名安装包可被 7z 正常解析。
+- 签名安装包 `/S /NORESTART` 安装退出码 0；安装目录、`System32\weasel.dll` 与
+  `SysWOW64\weasel.dll` 均与签名的构建产物哈希一致；真实 TSF 输入测试 `nihao` 上屏
+  `你好`。卸载后用项目保存的官方 0.18.0 备份恢复，官方二进制哈希与注册状态一致。
 
-- `WINDOWS_SIGNING_PFX_BASE64`：PFX 的 Base64 文本；
-- `WINDOWS_SIGNING_PFX_PASSPHRASE`：PFX 口令。
+自签名安装包默认仍不受 Windows 信任。用户应在核对公钥指纹后，通过系统证书界面将公开的
+`.cer` 导入“当前用户 → 受信任的根证书颁发机构”和“受信任的发布者”。PowerShell 在非交互
+会话中向根证书库导入会要求 UI 确认，因此脚本不会悄悄修改系统信任库。即使在用户信任证书后，
+SmartScreen 对下载包的信誉提示仍可能出现，不能承诺消除全部提示；不得建议关闭 SmartScreen、
+UAC 或其他系统安全机制。
 
-当前状态：脚本已加入；本机不是 Windows，尚未执行生成或 `signtool` 验证，Weasel 构建签名
-尚未接入，需在 Windows 环境或 CI 复验。
+当前 Windows 构建仍保留上游 Weasel 的显示名、CLSID 与注册表路径作为 Phase 0 验证产物，
+不是可发布的 RimeFlow 正式安装包。SmartScreen 交互提示与独立 RimeFlow TSF 标识仍待验证。
 
 ## Android
 

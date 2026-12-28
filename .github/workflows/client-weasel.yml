@@ -2,10 +2,24 @@ name: Weasel upstream build
 
 on:
   workflow_call:
+    inputs:
+      require_signing:
+        description: Require WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSPHRASE
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      require_signing:
+        description: Fail instead of building unsigned when signing secrets are missing
+        required: false
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "clients/windows"
+      - "scripts/signing/**"
+      - "scripts/package-windows-weasel.ps1"
       - ".github/workflows/client-weasel.yml"
 
 permissions:
@@ -18,6 +32,7 @@ jobs:
       boost_version: 1.84.0
       BOOST_ROOT: ${{ github.workspace }}\clients\windows\deps\boost_1_84_0
       SDKVER: 10.0.19041.0
+      RIMEFLOW_WINDOWS_SIGNING_SHA1: "495491888456310D5F086EE86472320A28D8508E"
     defaults:
       run:
         working-directory: clients/windows
@@ -98,17 +113,153 @@ jobs:
         shell: pwsh
         run: .\build.bat data
 
-      - name: Build Weasel installer
+      - name: Build Weasel binaries
         shell: pwsh
-        run: .\build.bat arm64 installer
+        run: .\build.bat arm64
+
+      - name: Detect Windows signing secrets
+        id: signing
+        working-directory: .
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSPHRASE: ${{ secrets.WINDOWS_SIGNING_PFX_PASSPHRASE }}
+          REQUIRE_SIGNING: ${{ inputs.require_signing }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'pull_request') {
+            "enabled=false" >> $env:GITHUB_OUTPUT
+            Write-Host "::notice::Pull request builds remain unsigned; signing secrets are not used."
+            exit 0
+          }
+          if ($env:WINDOWS_SIGNING_PFX_BASE64 -and $env:WINDOWS_SIGNING_PFX_PASSPHRASE) {
+            "enabled=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          if ($env:REQUIRE_SIGNING -eq 'true') {
+            Write-Error "WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSPHRASE are required for this build."
+            exit 1
+          }
+          "enabled=false" >> $env:GITHUB_OUTPUT
+          Write-Host "::notice::Signing secrets are unavailable; building an unsigned Weasel installer."
+
+      - name: Prepare Windows signing material
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: .
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSPHRASE: ${{ secrets.WINDOWS_SIGNING_PFX_PASSPHRASE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pfx = Join-Path $env:RUNNER_TEMP 'rimeflow-windows-signing.pfx'
+          $pass = "$pfx.passphrase"
+          $bytes = [Convert]::FromBase64String(($env:WINDOWS_SIGNING_PFX_BASE64 -replace '\s', ''))
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          [IO.File]::WriteAllText($pass, $env:WINDOWS_SIGNING_PFX_PASSPHRASE, [Text.UTF8Encoding]::new($false))
+          foreach ($path in @($pfx, $pass)) {
+            $acl = Get-Acl -LiteralPath $path
+            $acl.SetAccessRuleProtection($true, $false)
+            $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+              [System.Security.Principal.WindowsIdentity]::GetCurrent().Name,
+              'FullControl',
+              'Allow'
+            )
+            $acl.SetAccessRule($rule)
+            Set-Acl -LiteralPath $path -AclObject $acl
+          }
+          "RIMEFLOW_WINDOWS_PFX_PATH=$pfx" >> $env:GITHUB_ENV
+          "RIMEFLOW_WINDOWS_PASS_PATH=$pass" >> $env:GITHUB_ENV
+
+      - name: Package and sign Weasel installer
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $params = @{
+            WeaselRoot = "$env:GITHUB_WORKSPACE\clients\windows"
+            ReportPath = "$env:GITHUB_WORKSPACE\clients\windows\deps\weasel-package-signing-report.json"
+          }
+          if ('${{ steps.signing.outputs.enabled }}' -eq 'true') {
+            $params.ExpectedThumbprint = $env:RIMEFLOW_WINDOWS_SIGNING_SHA1
+            $params.PfxPath = $env:RIMEFLOW_WINDOWS_PFX_PATH
+            $params.PassphraseFile = $env:RIMEFLOW_WINDOWS_PASS_PATH
+          }
+          & "$env:GITHUB_WORKSPACE\scripts\package-windows-weasel.ps1" @params
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 
       - name: Test language profile helper
         shell: powershell
         run: .\test\TestWeaselLanguageProfile.ps1
 
-      - name: Upload unsigned installer artifact
+      - name: Verify Windows signatures
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reportPath = "$env:GITHUB_WORKSPACE\clients\windows\deps\weasel-package-signing-report.json"
+          $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+          if (-not $report.signing_enabled) {
+            throw 'Expected a signed Weasel package report.'
+          }
+          if ($report.expected_thumbprint -ne $env:RIMEFLOW_WINDOWS_SIGNING_SHA1) {
+            throw 'Weasel package report thumbprint does not match the pinned RimeFlow certificate.'
+          }
+          $signReports = @(
+            Get-Content -LiteralPath $report.binary_sign_report -Raw | ConvertFrom-Json
+            Get-Content -LiteralPath $report.installer_sign_report -Raw | ConvertFrom-Json
+          )
+          $artifacts = @($signReports | ForEach-Object { $_.artifacts })
+          if ($artifacts.Count -lt 8) {
+            throw "Expected at least 8 signed Weasel artifacts; found $($artifacts.Count)."
+          }
+          foreach ($artifact in $artifacts) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $artifact.path
+            if ($signature.SignatureType -ne 'Authenticode') {
+              throw "Not Authenticode-signed: $($artifact.path)"
+            }
+            if ($signature.SignerCertificate.Thumbprint -ne $env:RIMEFLOW_WINDOWS_SIGNING_SHA1) {
+              throw "Unexpected signer certificate: $($artifact.path)"
+            }
+            if ($signature.Status -notin @('Valid', 'UnknownError', 'NotTrusted')) {
+              throw "Unexpected signature status $($signature.Status): $($artifact.path)"
+            }
+          }
+          @(
+            '### RimeFlow Weasel signing'
+            ''
+            "- Signer SHA-1: `$env:RIMEFLOW_WINDOWS_SIGNING_SHA1`"
+            "- Signed artifacts: $($artifacts.Count)"
+            "- Installer: `$($report.installer_path)`"
+            "- Installer SHA-256: `$($report.installer_sha256)`"
+            "- Installer size: $($report.installer_size_bytes) bytes"
+          ) >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload Weasel installer artifact
         uses: actions/upload-artifact@v7
         with:
-          name: rimeflow-weasel-unsigned
+          name: rimeflow-weasel-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'unsigned' }}
           if-no-files-found: error
           path: clients/windows/output/archives/weasel*.exe
+
+      - name: Upload Windows signing report
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rimeflow-weasel-signing-report
+          if-no-files-found: error
+          path: clients/windows/deps/weasel-package-signing-report.json
+
+      - name: Clean up Windows signing material
+        if: always() && steps.signing.outputs.enabled == 'true'
+        working-directory: .
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:RIMEFLOW_WINDOWS_PFX_PATH, $env:RIMEFLOW_WINDOWS_PASS_PATH)) {
+            if ($path -and (Test-Path -LiteralPath $path)) {
+              Remove-Item -LiteralPath $path -Force
+            }
+          }

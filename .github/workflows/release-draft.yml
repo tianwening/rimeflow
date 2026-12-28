@@ -21,6 +21,7 @@ jobs:
 
   weasel:
     uses: ./.github/workflows/client-weasel.yml
+    secrets: inherit
 
   squirrel:
     uses: ./.github/workflows/client-squirrel.yml
@@ -40,7 +41,7 @@ jobs:
       - name: Download Weasel artifact
         uses: actions/download-artifact@v8
         with:
-          name: rimeflow-weasel-unsigned
+          name: rimeflow-weasel-signed
           path: dist/windows
 
       - name: Download Squirrel artifact
@@ -55,7 +56,7 @@ jobs:
           name: rimeflow-trime-debug
           path: dist/android
 
-      - name: Create unsigned draft release
+      - name: Create developer draft release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
@@ -68,6 +69,7 @@ jobs:
             此版本由 Phase 0 骨架工作流生成，用于开发验证。
 
             - macOS 应用使用项目固定自签名证书（RimeFlow Stable Signing）签名；未使用 Apple Developer ID，也未公证，Gatekeeper 仍会提示。
-            - Windows 与 Android 仍为未商业签名/调试验证产物。
+            - Windows 安装包使用 `RimeFlow Stable Signing` 固定自签名证书，签名身份跨构建稳定；未使用商业证书，SmartScreen 仍可能提示。
+            - Android 仍为 Debug 调试验证产物，尚未接入 RimeFlow Release Keystore。
             - 此发布保持为草稿，不会自动公开。
             - 人工完成构建、安装、共存和回归验证后方可发布。
