@@ -16,18 +16,33 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 
 - 已创建主仓库与三个独立 Fork，并通过 Git Submodule 固定上游发布版本。
 - 三端已统一锁定官方 librime `1.19.0`（commit `49c36d6d1b63...`），并在统一版本上完成
-  Weasel、Squirrel、Trime 原版构建验证。
+  Weasel、Squirrel、Trime 原版构建验证；Windows 11 实机另完成 Weasel 本地构建、固定签名、
+  安装、真实 TSF 输入（`nihao`→`你好`）、卸载与官方 0.18.0 恢复；macOS 另完成固定签名
+  universal PKG 构建、arm64 启动、隔离目录 Rime 部署和官方 Squirrel 共存安装。
+- macOS 已提供可选的 `RIMEFLOW_BUILD=1` 独立标识开发构建：`RimeFlow.app` 使用独立
+  Bundle ID、输入源、`RimeFlow_Connection` 和 `~/Library/RimeFlow` 数据目录，并禁用上游
+  Sparkle 更新源；已完成固定签名 universal PKG、本地化、安装脚本、隔离 Rime 部署和
+  `/Library/Input Methods/RimeFlow.app` 系统安装。输入源列表需注销并重新登录后刷新，
+  启用 RimeFlow 输入源与真实输入仍待验收。
 - 已初始化 `rimeflow-protocol`、`rimeflow-sync-core` 和 Hono 服务端骨架。
+- Rust Sync Core 已可构建 macOS arm64/x86_64 通用 `.a`/`.dylib`；Swift 探针完成 arm64
+  静态/动态运行态与 x86_64 链接验证，动态库使用 `@rpath` 安装名。尚未接入 Squirrel 工程，
+  Android JNI 仍待完成。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
 - 已提供 macOS/Windows/Android 固定自签名身份工具；macOS 采用与 SayMint 相同的固定证书
-  方案，已生成生产证书并配置 GitHub Secrets，完成真实 Squirrel.app 重签与 designated
-  requirement 稳定性验证，并接入 Squirrel Makefile/CI（signed CI `52251136673` 通过）；
-  Windows/Android 构建签名接入待完成。
+  方案，已完成真实 Squirrel.app 重签、DR 稳定性、完整签名构建和 signed CI
+  `52251136673`（独立标识 signed CI `52329148171` 同样通过）；Windows 11 已生成固定证书
+  并完成 Weasel 二进制与安装包签名、安装、
+  TSF 输入、卸载和恢复，signed CI `52324039182` 已通过且其签名安装包在 Windows 11 实机
+  完成安装/TSF/卸载/官方恢复复验。macOS/Windows 生产证书均已配置 GitHub Secrets；
+  Android Release 签名接入待完成。
 - 同步采用本地优先、自托管盲中继设计：跨互联网实时同步可使用用户自己的 VPS、NAS 或家庭
   服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
 - **尚未实现**设备配对、加密、WebSocket 同步、剪贴板同步或词库同步业务。
-- 三端安装包目前用于验证上游原版构建；在产品标识迁移、签名和集成验证完成前，不得把
-  Phase 0 构建物作为可用的 RimeFlow 正式版本发布。
+- Windows/Android 构建物仍用于验证上游原版构建；macOS 独立标识包已安装但还需重新登录后
+  验证输入源启用与升级，Windows 独立标识共存/SmartScreen 与重启持久化仍待验证
+  （Windows 主机 2026-12-28 夜间关机，待下次开机补验）。任何 Phase 0 构建物都不得作为
+  正式版本发布。
 
 详细状态与验证证据见 [开发任务清单](docs/roadmap.md)、[测试说明](docs/testing.md) 和
 [技术验证结果](docs/phase-0-report.md)。
@@ -115,18 +130,37 @@ The project is currently in **Phase 0: initialization and technical validation**
 - The main repository and three upstream forks are created; client revisions are pinned
   as Git submodules.
 - All three clients are pinned to the same official stable librime `1.19.0` release, and
-  upstream client builds pass in CI on that unified version.
-- Rust protocol/sync-core skeletons and a Hono/SQLite server skeleton exist.
+  upstream client builds pass in CI on that unified version. Windows 11 also completed a
+  local Weasel build, fixed signing, installation, live TSF input (`nihao` → `你好`),
+  uninstall, and restoration of official 0.18.0. macOS also passes a local Xcode 27.3
+  fixed-signed universal PKG build, arm64 smoke run, and isolated Rime deployment.
+- macOS also has an optional `RIMEFLOW_BUILD=1` isolated development build (`RimeFlow.app`)
+  with its own Bundle ID, input sources, connection name, and `~/Library/RimeFlow` data
+  directory. Its fixed-signed universal PKG, localization, install script, isolated Rime
+  deployment, and `/Library/Input Methods/RimeFlow.app` installation were verified while
+  retaining the official Squirrel app. Input-source activation waits for the user to
+  log out and back in.
+- Rust protocol/sync-core skeletons and a Hono/SQLite server skeleton exist. Universal
+  arm64/x86_64 macOS `.a`/`.dylib` artifacts build with an `@rpath` install name; a Swift
+  probe runs the arm64 static/dynamic C ABI and links both architectures. Full Squirrel
+  integration and Android JNI remain pending.
 - Docker Compose, repository scripts, and GitHub Actions workflows are present.
 - Stable self-signed identity tools exist for macOS, Windows, and Android. macOS uses a
-  SayMint-style fixed certificate, was verified by re-signing the real Squirrel.app with
-  a stable designated requirement, has a production certificate configured in GitHub
-  Secrets, and passes signed Squirrel CI (`52251136673`); Windows/Android build signing
-  is still pending.
+  SayMint-style fixed certificate, passes signed Squirrel CI (`52251136673`), and has
+  completed local signed builds; the isolated RimeFlow identity build also passed signed
+  CI (`52329148171`). Windows 11 generated a fixed certificate, signed Weasel
+  binaries and installer, completed install/TSF-input/uninstall/restore, configured GitHub
+  Secrets, and passed signed CI (`52324039182`); that CI-signed installer was also verified
+  on Windows 11 for install, TSF input, uninstall, and official restore. Android release
+  signing remains pending.
 - Sync is designed local-first with a self-hosted blind relay (VPS, NAS, or home server);
   an official central cloud and raw keystroke upload are not required.
 - Pairing, encryption, clipboard sync, and dictionary sync are **not implemented yet**.
-- Phase 0 build artifacts are validation outputs, not production releases.
+- Phase 0 build artifacts are validation outputs, not production releases. Windows and
+  Android packages still validate upstream builds; the installed macOS package still needs
+  a re-login for input-source activation, and Windows still needs SmartScreen, reboot, and
+  independent-identity coexistence verification (the Windows host was shut down on the
+  evening of 2026-12-28; those checks resume on next boot).
 
 The project intentionally preserves the upstream input engines and native input-method
 integration. librime is not forked or modified; the unified 1.19.0 pin uses small

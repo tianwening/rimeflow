@@ -4,7 +4,7 @@
 
 | # | 任务 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| 1 | 检查本地开发环境 | 已完成 | macOS arm64；缺少 Xcode、Docker、Java/Android SDK |
+| 1 | 检查本地开发环境 | 已完成 | macOS arm64；完整 Xcode 27.3 位于 `/Applications/Xcode.app`（通过 `DEVELOPER_DIR` 使用）；缺少 Docker、Java/Android SDK |
 | 2 | 检查 Git 及 GitHub CLI | 已完成 | `gh` 已登录 `tianwening` |
 | 3 | 关联 RimeFlow 主仓库 | 已完成 | `origin` 指向 GitHub 主仓库 |
 | 4 | 创建三个官方上游 Fork | 已完成 | 独立 Fork，保留完整历史/标签 |
@@ -19,17 +19,17 @@
 | 13 | 建立初始化和构建脚本 | 已完成 | bootstrap/remotes/pins/build helpers |
 | 14 | 建立上游更新脚本 | 已完成 | 仅准备分支，不自动合并/推送 |
 | 15 | 建立 GitHub Actions 工作流 | 已完成 | 完整性和三端构建、安全、草稿发布 |
-| 16 | 验证 Weasel 原版构建 | 已完成 | CI run `52229807324`：按 pin 获取 librime 1.19.0、NSIS 安装包和语言配置测试通过；运行态未测 |
-| 17 | 验证 Squirrel 原版构建 | 已完成 | CI run `52231722879`：librime 1.19.0 + OpenCC 1.4 字典、ad-hoc 通用应用与 PKG 构建通过；未公证、安装运行未测 |
+| 16 | 验证 Weasel 原版构建 | 已完成 | CI run `52229807324` 构建通过；另在 Windows 11 实机完成 librime 1.19.0 本地构建、NSIS 打包、固定签名、安装、TSF 输入（`nihao`→`你好`）、卸载和官方 0.18.0 恢复；signed CI `52324039182` 通过，其签名安装包已在 Windows 11 实机完成同样的安装/TSF/卸载/恢复复验；SmartScreen UI 与独立 RimeFlow 标识共存待验证 |
+| 17 | 验证 Squirrel 原版构建 | 已完成 | CI run `52231722879` 构建通过；另在本地 Xcode 27.3 完成固定签名 universal 构建、PKG 校验、隔离部署和独立 `RimeFlow.app` 系统安装；独立标识 signed CI `52329148171` 通过并产出 `RimeFlow-1.1.2.pkg`（54,795,514 bytes，SHA-256 `0d8fb1af...`）；输入源启用需注销/重新登录后验收 |
 | 18 | 验证 Trime 原版构建 | 已完成 | CI run `52230578638`：librime 1.19.0 + 调试链接兼容、4 个 ABI Debug APK 构建通过；真机运行未测 |
 | 19 | 验证 Trime 九宫格及全键盘 | 部分完成 | 全键盘 preset 已确认并存在于 APK；官方标签无九宫格，运行时未测 |
 | 20 | 分析设置页面及扩展入口 | 已完成 | 三端入口和原生技术体系已记录 |
 | 21 | 分析各平台剪贴板能力 | 已完成 | API、限制和现有实现已记录 |
 | 22 | 分析后台服务及生命周期 | 已完成 | Windows/macOS/Android 生命周期约束已记录 |
 | 23 | 验证 librime 版本及词库合并兼容性 | 部分完成 | 三端已统一 librime 1.19.0 同一 commit；跨端实际合并仍待 Phase 3 测试 |
-| 24 | 验证 Rust FFI/JNI 接入方案 | 部分完成 | 最小 C ABI 与测试已建；JNI/Swift 实际接入待 Phase 1/2 |
-| 25 | 验证无商业签名安装/运行 | 部分完成 | macOS 生产证书与 Secrets 已配置，固定自签名脚本、独立钥匙串、真实 Squirrel.app 重签与 DR 稳定性、Squirrel Makefile/CI 接线、signed CI `52251136673` 已验证；安装运行未测；Windows/Android 构建签名接入未做 |
-| 26 | 分析共存及迁移方案 | 部分完成 | 已定位 CLSID、Bundle/Input Source、applicationId 和目录冲突 |
+| 24 | 验证 Rust FFI/JNI 接入方案 | 部分完成 | 最小 C ABI 与测试已建；macOS arm64/x86_64 通用 `.a`/`.dylib` 已构建，本地 Swift arm64 运行态（静态/动态）与 x86_64 链接通过；CI `macos-ffi`（run `52329585724`，`macos-15-intel`）通过（x86_64 运行态 + arm64 交叉链接）；Squirrel 工程集成与 Android JNI 待 Phase 1/2 |
+| 25 | 验证无商业签名安装/运行 | 部分完成 | macOS 生产证书、Secrets、独立钥匙串、DR 稳定性、本地签名构建、signed CI `52251136673`、`RimeFlow.app` 系统安装均通过；Windows 生产证书、Secrets、固定签名、签名安装、TSF 输入与恢复已完成，signed CI `52324039182` 通过且 CI 产物已实机复验；macOS 输入源启用/升级权限继承、Windows SmartScreen/重启持久化、Android Release 签名仍待验证 |
+| 26 | 分析共存及迁移方案 | 部分完成 | macOS 已实现独立 Bundle/Input Source/连接名/数据目录，`RimeFlow.app` 已与官方 Squirrel 共存安装在系统目录；Windows 独立 CLSID/GUID、Android applicationId、配置迁移和升级/卸载完善仍未完成 |
 | 27 | 建立完整项目文档 | 已完成 | `docs/` 及根文档 |
 | 28 | 建立 AGENTS.md | 已完成 | 包含安全、依赖和禁止批量删除规范 |
 | 29 | 建立开发任务清单 | 已完成 | 本文件 |
@@ -78,7 +78,8 @@
 - `NSPasteboard.changeCount` 低频监听、权限/隐私提示和自动写入。
 - 输入法菜单和原生设置/历史窗口。
 - 全局快捷键、日志/诊断和卸载清理。
-- arm64、x86_64 构建与安装/共存验证。
+- 复用已落地的 `RIMEFLOW_BUILD=1` 独立标识与 `~/Library/RimeFlow`，完成 arm64、x86_64
+  系统安装、输入源启用、升级后的 TCC/Keychain 行为和与官方鼠须管共存验证。
 
 ### 6. 验收和发布门禁
 
@@ -86,7 +87,7 @@
 - 文本同步、去重、回环、旧消息、并发、过期、离线恢复测试。
 - 服务端 1 核 1 GB / 2 核 2 GB 压测与资源报告。
 - 原版输入能力、候选延迟和安装/卸载回归。
-- 完成 Windows 固定自签名接入；验证 macOS 系统信任、签名安装说明和更新后的权限继承；不自动公开正式版本。
+- Windows 固定自签名已完成接入、本地与 signed CI 验证，CI 产物已在实机复验；完成 macOS 重新登录后的输入源启用、系统信任/签名安装说明和更新后的权限继承验证；Android Release 签名未接入前不得发布正式版本。
 
 ## Phase 2：Android 接入
 

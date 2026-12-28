@@ -5,7 +5,7 @@
 | 客户端 | 固定版本 | 固定 commit | librime |
 | --- | --- | --- | --- |
 | Weasel | `0.18.0` | `f5941e0c582857d6058f22af2418eb293f827d47` | `1.19.0` (`49c36d6d1b63...`) |
-| Squirrel | `1.1.2` | `f8ec05c29a7c3e2ab5918996dc4cb4436462b279` | `1.19.0` (`49c36d6d1b63...`) |
+| Squirrel | `1.1.2` | `d2de3af7daf64ceae3f72a1836ffe89f13545ca6` | `1.19.0` (`49c36d6d1b63...`) |
 | Trime | `v3.3.13` | `1232fe14606c39e39c53f315835709ff450de076` | `1.19.0` (`49c36d6d1b63...`) |
 
 客户端基线固定稳定发布标签（对应 `base_commit`），RimeFlow 在独立分支
@@ -68,7 +68,13 @@
   独立兼容文件中。
 - 当前适配事实：
   - Squirrel 上游已包含 librime 1.19.0 适配，Fork 更新子模块和下载脚本资源名，并移植了
-    OpenCC 1.4 字典同步修复（`822ed90`，避免旧 `JPVariants*.ocd2` 引用导致构建失败）；
+    OpenCC 1.4 字典同步修复（`822ed90`，避免旧 `JPVariants*.ocd2` 引用导致构建失败）以及
+    输入法注册路径修复（`0cd71a6`，从错误的 `/Library/Input Library/Squirrel.app` 改为
+    `/Library/Input Methods/Squirrel.app`）。Fork 的 Makefile 还默认设置
+    `MACOSX_DEPLOYMENT_TARGET=13.0`，避免 Xcode 27 拒绝构建 Sparkle `sign_update`；并回补
+    `package/add_data_files` 的重复 PBX 对象 ID 清理与确定性 UUID 生成，重复构建幂等。
+    Fork 通过 `RIMEFLOW_BUILD=1` 提供独立 `RimeFlow.app` 标识、数据目录与本地化，默认
+    `RIMEFLOW_BUILD=0` 仍保持上游 Squirrel 构建身份，便于上游合并和兼容复验；
   - Weasel 上游仍停留在 1.13.1，Fork 仅更新 librime gitlink，由客户端构建/预编译依赖验证兼容性；
   - Trime Fork 移植了 1.19.0 所需的 CMake/JNI 适配；为保持官方 1.19.0 精确 commit，
     在 `app/src/main/jni/librime_compat.cc` 提供 `Code::kIndexCodeMaxLength` 的调试构建

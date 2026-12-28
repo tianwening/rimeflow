@@ -69,6 +69,14 @@ Phase 0 容器只包含健康检查和 SQLite 最小骨架。部署细节见 [de
 - NSIS（生成安装包）
 - WinSparkle 构建依赖（上游 CI 使用 v0.9.2 与仓库补丁）
 
+2026-12-28 在 Windows 11 实机验证过的环境为：Visual Studio 2022 Community
+`17.14.38010.16`、MSVC `14.44.35207`、ATL/MFC、Windows SDK `10.0.26100.0`、NSIS 3.13、
+Git 2.56.1.2、Boost 1.84.0，并下载官方预编译 librime `1.19.0` 的 x64/x86 依赖。该 Windows
+主机没有 `pnpm`；Weasel 客户端构建不依赖 Node/pnpm。若 Boost 1.84.0 的 `bootstrap.bat` 不识别
+MSVC 14.44，可在 Boost 根目录的 `project-config.jam` 中使用
+`using msvc : 14.3 : "<cl.exe 的绝对路径>" ;` 将编译器映射到 `msvc-14.3`，再运行
+`build.bat boost arm64`。
+
 按 `clients/windows/INSTALL.md`：
 
 ```bat
@@ -82,9 +90,34 @@ build.bat all
 
 CI 从 `.github/upstream-pins.json` 读取 Weasel pin 对应的 librime 版本，使用官方
 `get-rime.ps1 -use dev -tag <librime_version>` 获取预构建 Rime 依赖，然后执行
-`build.bat data`、`build.bat arm64 installer` 和语言配置测试。固定的 librime 子模块版本另见
+`build.bat data`、`build.bat arm64`；启用签名时，由
+`scripts/package-windows-weasel.ps1` 在 NSIS 打包前签署 Weasel 自有 EXE/DLL，打包后再签
+安装包。未启用签名或手动本地构建时仍可运行 `build.bat arm64 installer` 生成上游开发包。
+固定 librime 子模块版本另见
 `.github/upstream-pins.json`，三端当前统一为官方稳定版 `1.19.0`；跨平台运行时合并仍须在
 Phase 3 单独验证。
+
+固定自签名打包命令（先完成 `build.bat data` 与 `build.bat arm64`；证书路径与口令文件在
+仓库外）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File ..\..\scripts\package-windows-weasel.ps1 `
+  -WeaselRoot . `
+  -ExpectedThumbprint 495491888456310D5F086EE86472320A28D8508E `
+  -PfxPath "$HOME\.config\rimeflow\signing\windows\rimeflow-windows-signing.pfx" `
+  -PassphraseFile "$HOME\.config\rimeflow\signing\windows\rimeflow-windows-signing.pfx.passphrase"
+```
+
+`client-weasel.yml` 的固定证书 SHA-1 为
+`495491888456310D5F086EE86472320A28D8508E`。manual dispatch 缺少 Secrets 时生成
+`rimeflow-weasel-unsigned`，传入 `require_signing=true`（或 `workflow_call`）时缺少 Secrets
+直接失败。该工作流已提交并推送，signed CI `52324039182` 已通过（`require_signing=true`），
+CI 产出的签名安装包已在 Windows 11 实机完成安装、TSF 输入、卸载与官方恢复复验。
+
+自动化调用 Weasel 时要精确传递参数：使用 `System.Diagnostics.ProcessStartInfo.Arguments`
+设置 `/s`、`/quit` 等参数，不要用 `Start-Process -ArgumentList '/s'`（PowerShell 会附加
+尾随空格，导致 Weasel 的精确参数比较失效）。
 
 本仓库脚本：
 
@@ -92,45 +125,97 @@ Phase 3 单独验证。
 sh scripts/build-client.sh windows
 ```
 
-当前 macOS 环境无法运行 MSVC/TSF 构建，由 `.github/workflows/client-weasel.yml` 在
-`windows-2022` 上执行。
+macOS 主机不运行 MSVC/TSF 构建；Windows 主机与 `.github/workflows/client-weasel.yml`
+（`windows-2022`）负责原生构建。签名、安装、卸载与恢复验证结果见
+[testing.md](testing.md) 和 [signing-and-release.md](signing-and-release.md)。
 
 ## 6. macOS / Squirrel
 
 ### 6.1 上游要求
 
 - macOS 13.0+ 目标系统
-- 完整 Xcode（`xcodebuild`；仅 Command Line Tools 不足）
-- CMake
-- Boost（建议由 `librime/install-boost.sh` 或 Homebrew 提供）
-- Sparkle、librime、plum 由递归子模块构建
+- 完整 Xcode（`xcodebuild`；仅 Command Line Tools 不足）。如果 `xcode-select -p` 仍指向
+  Command Line Tools，但 `/Applications/Xcode.app` 已安装，可只对构建命令设置
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不要求修改全局设置。
+- `action-install.sh` 默认下载官方 `librime 1.19.0` universal 预编译库、deps 和 Sparkle；
+  只有改走源码 `make deps` 路径时才需要 CMake 和 Boost。
+- Sparkle、plum 由递归子模块提供。
 
 官方构建路径：
 
 ```sh
 cd clients/macos
-./action-build.sh package
-# 或：make package
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+export ARCHS='arm64 x86_64'
+export SQUIRREL_BUNDLED_RECIPES='lotem/rime-octagram-data lotem/rime-octagram-data@hant'
+./action-build.sh archive
 ```
 
-通用二进制可设置：
+`SQUIRREL_BUNDLED_RECIPES` 与 CI 保持一致，确保 49 MB 的 octagram 词频模型进入
+`SharedSupport`；省略时仍能构建，但产物不是完整默认包。`Makefile` 默认设置
+`MACOSX_DEPLOYMENT_TARGET=13.0`，使 Squirrel 与 Sparkle 的 `sign_update` 工具在
+Xcode 27 上均使用受支持的部署目标。
+
+默认 `RIMEFLOW_BUILD=0` 保持上游 `Squirrel.app` 的 Bundle ID、输入源、连接名和
+`~/Library/Rime` 用户目录，供上游兼容验证使用。要构建可共存的 RimeFlow 开发包，设置：
 
 ```sh
-ARCHS='arm64 x86_64' BUILD_UNIVERSAL=1 ./action-build.sh archive
+export RIMEFLOW_BUILD=1
+./action-build.sh archive
+```
+
+该模式生成 `RimeFlow.app` 和 `package/RimeFlow-*.pkg`，使用：
+
+- Bundle ID：`io.github.tianwening.rimeflow.inputmethod`
+- 输入源：`io.github.tianwening.rimeflow.inputmethod.Hans` / `.Hant`
+- IMK 连接名：`RimeFlow_Connection`
+- 用户目录：`~/Library/RimeFlow`（不会读取或写入 `~/Library/Rime`）
+- 日志目录：临时目录下的 `rimeflow`
+- Rime `distribution_code_name` / `app_name`：`RimeFlow` / `rime.rimeflow`
+
+该模式使用独立的 `resources/Info-RimeFlow.plist` 与 `resources/rimeflow/InfoPlist.xcstrings`，
+不携带上游 Sparkle Feed/公钥，并隐藏更新菜单。构建仍保留上游 Squirrel 源码归属和
+LICENSE；图标与部分上游资源仍是占位状态，正式发布前需完成品牌资源替换。
+
+固定自签名构建：
+
+```sh
+export RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing"
+export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain-db"
+./action-build.sh archive
 ```
 
 没有 `DEV_ID` 且未设置 `RIMEFLOW_SIGN_IDENTITY` 时生成 ad-hoc/未公证的验证包；
-不要把它当成正式发布包。使用项目固定自签名身份时：
-
-```sh
-make package \
-  RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing" \
-  RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain-db"
-```
+不要把它当成正式发布包。外层 `.pkg` 当前保持未签名，内部应用使用固定自签名身份。
+上游模式的 `make_archive` 在没有 Sparkle EdDSA 私钥时会跳过 Appcast 签名；RimeFlow 模式
+不生成上游 Appcast，这是验证构建的预期行为。
 
 证书生成、独立钥匙串导入、CI Secrets 与 TCC/钥匙串边界见
 [签名与发布](signing-and-release.md) 和 `scripts/signing/README.md`。
-包输出位于 `clients/macos/package`。
+包输出位于 `clients/macos/package/Squirrel*.pkg` 或 `RimeFlow*.pkg`。
+
+2026-12-28 已将 `RimeFlow-1.1.2.pkg` 安装到 `/Library/Input Methods/RimeFlow.app`，
+并验证系统回执、固定签名和与官方 `Squirrel.app` 共存。macOS 会缓存 TIS 输入源列表，
+SIP 下不能由脚本强制重启 `TextInputMenuAgent`；安装后需注销并重新登录，再启用 RimeFlow
+输入源并做真实输入测试。不要用关闭 SIP 或 Gatekeeper 的方式绕过刷新。
+
+Squirrel 1.1.2 的 `package/add_data_files` 会把缺失的 plum 文件写入
+`Squirrel.xcodeproj/project.pbxproj`。Fork 已回补上游重复对象 ID 清理，并把新对象 ID
+改为基于文件名的确定性生成；重复运行保持幂等，不再复用已有 ID。构建后工作树可能出现
+自动登记的资源条目，可由团队按上游习惯处理。
+
+产物核验与 Rust FFI 探针：
+
+```sh
+sh scripts/verify-macos-app.sh \
+  clients/macos/build/Build/Products/Release/RimeFlow.app \
+  io.github.tianwening.rimeflow.inputmethod
+sh scripts/verify-macos-ffi.sh
+```
+
+`verify-macos-app.sh` 检查通用架构、librime `1.19.0` 链接、OpenCC/词频模型、输入源 ID、
+连接名和标准安装路径；`verify-macos-ffi.sh` 构建 arm64/x86_64 通用 Sync Core，并执行
+arm64 Swift 运行态与 x86_64 链接检查。
 
 本仓库脚本：
 
@@ -138,8 +223,10 @@ make package \
 sh scripts/build-client.sh macos
 ```
 
-当前本地机器只有 Command Line Tools，`xcodebuild` 不可用；由
-`.github/workflows/client-squirrel.yml` 在 macOS runner 上验证。
+2026-12-28 已在本机通过 `DEVELOPER_DIR` 使用 Xcode 27.3 完成上游 Squirrel 与隔离
+RimeFlow 两种固定签名 universal 构建、PKG 载荷核验、arm64 CLI 启动和隔离目录词库部署；
+`.github/workflows/client-squirrel.yml` 默认执行上游兼容构建，可通过
+`rimeflow_build=true` 触发 RimeFlow 模式。详见 [testing.md](testing.md)。
 
 ## 7. Android / Trime
 

@@ -173,7 +173,11 @@ ARM64 DLL），再调用 NSIS 生成安装包，最后签安装包本身。不�
 `client-weasel.yml` 使用同一脚本与固定 SHA-1：`workflow_call` 默认要求签名，手动触发默认在
 缺少 Secrets 时构建 `rimeflow-weasel-unsigned`，`pull_request` 始终不签名。构建完成会再次
 检查签名者指纹，报告上传为 `rimeflow-weasel-signing-report`，并在结束时逐个清理临时 PFX
-与口令文件。此次工作流修改尚未提交，因此还没有新的 signed CI run 记录。
+与口令文件。工作流已提交并推送，signed CI `52324039182` 已通过（首轮 `52322579586` 的
+失败是验证步骤内联 PowerShell 引号转义缺陷，已在 `2a8206f` 修复）；CI 产出的签名安装包
+`weasel-0.18.0.1.f5941e0-installer.exe`（13,159,440 bytes，SHA-256
+`f460ba3169a3d7e98299913b75fe8fd83aa4a94fd4a519b91e4eebcf05f2fccd`）已在 Windows 11 实机
+完成安装、TSF 输入、卸载与官方恢复复验。
 
 ### 已验证结果与信任边界
 

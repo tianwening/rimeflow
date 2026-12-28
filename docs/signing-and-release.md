@@ -14,7 +14,9 @@ Keystore。
 
 目标策略是 macOS 与 Windows 的正式构建不再使用 ad-hoc 签名（`codesign --sign -` 或完全
 未签名），而是使用**项目自行生成、长期复用、可跨构建保持身份稳定**的自签名代码签名证书。
-当前 macOS/Squirrel 已完成接入与本地真实产物验证，Windows/Android 构建签名接入待完成：
+当前 macOS/Squirrel（含独立 `RimeFlow.app` 构建模式）和 Windows/Weasel 均已完成接入与
+本地真实产物验证；Windows signed CI `52324039182` 已通过并完成 CI 产物实机复验，
+Android 构建签名接入待完成：
 
 | 方案 | 身份稳定性 | 系统默认信任 | 适用场景 |
 | --- | --- | --- | --- |
@@ -59,8 +61,9 @@ Keystore。
   requirement 绑定 `certificate leaf`；失败直接退出，不静默回退 ad-hoc。
 - `clients/macos/package/sign_app_self_signed` 与 Makefile 已接入：
   `RIMEFLOW_SIGN_IDENTITY` / `RIMEFLOW_SIGN_KEYCHAIN` 存在时用
-  `codesign --force --deep --timestamp=none` 重签 `Squirrel.app`，随后校验签名、Authority、
-  非 ad-hoc 与 `certificate leaf`；不调用 Developer ID、notarization、stapler 或 `spctl`。
+  `codesign --force --deep --timestamp=none` 按 `RIMEFLOW_APP_NAME` 重签 `Squirrel.app` 或
+  `RimeFlow.app`，随后校验签名、Authority、非 ad-hoc 与 `certificate leaf`；不调用
+  Developer ID、notarization、stapler 或 `spctl`。
 - `client-squirrel.yml` 在非 PR 构建中通过 `MACOS_CERTIFICATE` /
   `MACOS_CERTIFICATE_PASSWORD` 注入证书，构建后再次校验，结束时清理临时钥匙串与密钥文件；
   `workflow_call` 强制要求签名，缺少 Secrets 直接失败。`pull_request` 保持 unsigned/ad-hoc。
@@ -75,6 +78,17 @@ Keystore。
   `MACOS_CERTIFICATE` / `MACOS_CERTIFICATE_PASSWORD`，并导入本地独立钥匙串。
   带签名的 Squirrel CI `52251136673`（`runner=macos-15-intel`）已通过并上传
   `rimeflow-squirrel-signed`；详见 [testing.md](testing.md)。
+- 另在本机 Xcode 27.3 上用同一生产证书完成完整 universal `./action-build.sh archive`：
+  `Squirrel-1.1.2.pkg`（默认兼容模式）为 56,359,439 bytes，SHA-256
+  `b354bf985021e0f53ce18d84695e778072bf74cb6ff57f9973929539970d6c2f`；解包后 `Squirrel.app`
+  的签名、Authority、非 ad-hoc、固定 leaf 和 designated requirement 均通过，arm64 上可启动
+  并加载 librime。外层 PKG 仍无签名，x86_64 运行态因本机无 Rosetta 未测。
+- 独立标识模式 `RIMEFLOW_BUILD=1` 使用同一证书完成 `RimeFlow.app` universal 构建：
+  `RimeFlow-1.1.2.pkg` 为 56,359,521 bytes，SHA-256
+  `9e7c49c898d536ed03271e287496d2f9781c528435abe2c34cd52730da8730d3`；CDHash
+  `c2bb165a28ba9ce86b7677ec2d18885ba247e4e3`，DR 稳定为
+  `identifier "io.github.tianwening.rimeflow.inputmethod" and certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`。
+  `codesign --verify --deep --strict` 通过，`spctl` 仍以未信任证书拒绝（预期）。
 - **关键边界**：固定自签名可保留 TCC 权限（辅助功能、麦克风等），但从 ad-hoc 升级到固定证书
   版本时用户需重新授权一次；且 `login.keychain-db` ACL 对不受信任证书可能回退到 CDHash
   匹配，更新后仍可能弹密码框。同步密钥存储需在 Phase 1 单独验证，不能承诺所有钥匙串项
@@ -84,13 +98,32 @@ Keystore。
 
 - 脚本使用 `New-SelfSignedCertificate -Type CodeSigningCert` 生成 RSA 3072 自签名证书
   （默认 Subject：`CN=RimeFlow Stable Signing, O=RimeFlow`），导出 `.cer` 与受口令保护的
-  `.pfx`，并打印稳定指纹。
-- 使用 `signtool sign /fd SHA256 /f <pfx> /p <passphrase>` 对 Weasel 的 EXE/DLL/安装包
-  逐个签名；不要在 CI 日志中回显口令或 PFX 内容。
-- 用户或设备需将 `.cer` 导入“受信任的根证书颁发机构”和“受信任的发布者”后，才会在本机
-  显示为受信任发布者；否则 SmartScreen 仍可能警告。
-- **尚未完成**：本阶段只完成脚本与文档，未在 Windows 环境中执行生成/签名验证，
-  也未在工作流中启用签名，需在 Windows 人工或 CI 上实测后记录结果。
+  `.pfx`；默认有效期 20 年，拒绝覆盖已有文件，并在未提供外部口令时生成仅当前用户可读的
+  `.pfx.passphrase`。
+- 2026-12-28 已在 Windows 实机生成生产证书：Subject=`CN=RimeFlow Stable Signing, O=RimeFlow`，
+  SHA-1=`495491888456310D5F086EE86472320A28D8508E`，SHA-256=
+  `44333AC37481FD263606B604E4B43403ACC2FC9630794F9D201F051CCD67FE92`，有效期至
+  2046-12-28；已写入 GitHub Secrets `WINDOWS_SIGNING_PFX_BASE64` /
+  `WINDOWS_SIGNING_PFX_PASSPHRASE`。
+- `scripts/signing/sign-windows-artifacts.ps1` 从 PFX 与口令文件导入临时证书到
+  `Cert:\CurrentUser\My`，按固定 SHA-1 调用 `signtool sign /fd SHA256`，校验
+  `Get-AuthenticodeSignature` 的签名者和状态，最后自动移除临时导入的证书；不要把口令写入
+  命令行或日志。
+- `scripts/package-windows-weasel.ps1` 先签 Weasel 自有的 7 个 EXE/DLL，再调用 NSIS 打包并签
+  安装包；第三方 `rime.dll`、`WinSparkle.dll`、`7z`、`curl` 不被重签。
+- 本地实测：重复签名与重新打包后安装包哈希随之变化，但所有项目产物的签名者 SHA-1 始终为
+  `495491888456310D5F086EE86472320A28D8508E`；篡改签名文件后变为 `HashMismatch`；
+  PFX 路径签名后证书存储中无残留证书。
+- `client-weasel.yml` 已加入 Secret 检测、临时 PFX 导入、固定 SHA-1 校验、signed/unsigned
+  artifact 命名和清理；`workflow_call` 默认要求签名，手动触发默认允许 unsigned 开发包，
+  PR 不签名。已提交并推送；signed CI `52324039182` 通过（5m30s，首轮 `52322579586`
+  因内联 PowerShell 字符串引号转义缺陷失败，`2a8206f` 修复），产物
+  `weasel-0.18.0.1.f5941e0-installer.exe`（13,159,440 bytes，SHA-256
+  `f460ba3169a3d7e98299913b75fe8fd83aa4a94fd4a519b91e4eebcf05f2fccd`）已在 Windows 11
+  实机完成安装、TSF 输入、卸载与官方 0.18.0 恢复复验。
+- 用户或设备需将公开 `.cer` 通过系统界面导入“受信任的根证书颁发机构”和“受信任的发布者”
+  后才会在本机显示为受信任发布者；PowerShell 在非交互会话中导入根证书需要 UI，签名脚本不会
+  自动修改信任库。即使信任证书，SmartScreen 仍可能对下载包提示。
 
 ### 2.3 Android Release Keystore
 
@@ -106,18 +139,24 @@ Keystore。
 
 ### 3.1 无付费证书构建
 
-- 使用完整 Xcode 构建 `Squirrel.app`。
+- 使用完整 Xcode 构建；默认 `RIMEFLOW_BUILD=0` 生成 `Squirrel.app`，
+  `RIMEFLOW_BUILD=1` 生成独立标识的 `RimeFlow.app`。
 - `make package` 在没有 `DEV_ID` 且没有 `RIMEFLOW_SIGN_IDENTITY` 时保留上游 ad-hoc 构建，
   不执行 Developer ID 签名、公证和 stapling。
 - 设置 `RIMEFLOW_SIGN_IDENTITY`（以及可选的 `RIMEFLOW_SIGN_KEYCHAIN`）时走稳定自签名路径，
   由 `package/sign_app_self_signed` 重签应用；`DEV_ID` 与该变量互斥，上游 Developer ID
   路径保持不变。
+- 2026-12-28 `client-squirrel.yml` 以 `rimeflow_build=true`、`require_signing=true`、
+  `runner=macos-15-intel` 通过 run `52329148171`，产出固定签名的 `RimeFlow-1.1.2.pkg`
+  （54,795,514 bytes，SHA-256 `0d8fb1afc505f07b8e23cee1ec82f9942bdb059a99460445d0649e8e5c20ac3b`），
+  内含 `RimeFlow.app` 的 Bundle ID/连接名/DR 与固定 leaf 指纹均核验通过。
 - 外层 `.pkg` 当前保持未签名；自签名包不能公证，Gatekeeper 仍会提示。重新编译后的官方
   程序不能依赖原官方签名。
 - 官方工程 entitlement 当前包含网络客户端、禁用 library validation 和关闭 App Sandbox；
   RimeFlow 集成时需重新审查最小权限，不要直接扩大 entitlement。
-- 目标部署版本为 macOS 13.0，CI 尽量验证 arm64 与 x86_64；实际 Intel/Apple Silicon 安装
-  行为仍需人工测试。
+- 目标部署版本为 macOS 13.0，Makefile 已默认传入该值，使 Squirrel 与 Sparkle 构建工具
+  在 Xcode 27 下使用受支持的部署目标；CI 与本地均验证 arm64/x86_64 通用产物，实际 Intel
+  运行态仍需人工测试；Apple Silicon 系统安装已完成，输入源启用需注销/重新登录后验证。
 
 ### 3.2 安装与系统安全
 
@@ -131,26 +170,64 @@ Keystore。
   配置 GitHub Secrets 后由 CI 验证签名包，不能把未签名的 PR 产物当作发布包。
 - 若系统对输入法作为系统组件提出签名/权限限制，Phase 0/1 验证结果决定是否必须调整签名策略，
   不得通过复用官方开发者私钥规避。
+- 2026-12-28 已通过独立 `RimeFlow-1.1.2.pkg` 将 `RimeFlow.app` 安装到
+  `/Library/Input Methods/RimeFlow.app`，系统回执包 ID 为
+  `io.github.tianwening.rimeflow.inputmethod`；安装后应用 CDHash 为
+  `c2bb165a28ba9ce86b7677ec2d18885ba247e4e3`，固定 leaf DR 和严格 codesign 校验均通过，
+  官方 `/Library/Input Methods/Squirrel.app` 仍保留。TIS 列表尚未出现 RimeFlow，原因是 SIP
+  不允许从脚本强制重启输入源服务，**输入源启用与真实输入需用户注销并重新登录后验证**；
+  当前不能标记为已通过。
 
 ### 3.3 共存标识
 
-当前 Squirrel 固定使用：
+默认上游兼容构建（`RIMEFLOW_BUILD=0`）保持 Squirrel 的原值：
 
 - Bundle ID：`im.rime.inputmethod.Squirrel`
 - 输入源：`im.rime.inputmethod.Squirrel.Hans` / `.Hant`
 - IMK 连接名：`Squirrel_Connection`
 - 安装路径名：`Squirrel.app`
+- 用户目录：`~/Library/Rime`
 
-RimeFlow 正式包必须使用独立 Bundle ID、连接名、输入源 ID、应用名和用户数据目录；在 Phase 0
-原版构建通过前不全局替换。迁移工具需要把可选配置复制到新目录，并让用户明确选择是否继续使用
-原版。
+`RIMEFLOW_BUILD=1` 已提供独立 RimeFlow 标识，默认上游构建不受影响：
+
+- 应用/安装路径：`RimeFlow.app`（`/Library/Input Methods/RimeFlow.app`）
+- Bundle ID：`io.github.tianwening.rimeflow.inputmethod`
+- 输入源：`io.github.tianwening.rimeflow.inputmethod.Hans` / `.Hant`
+- IMK 连接名：`RimeFlow_Connection`
+- 用户目录：`~/Library/RimeFlow`
+- 日志目录：临时目录下 `rimeflow`
+- Rime traits：`RimeFlow` / `流韵输入法` / `rime.rimeflow`
+- 更新：移除上游 Sparkle Feed/公钥，禁用自动检查并隐藏更新菜单
+- 本地化：`RimeFlow`、`流韵输入法`、`流韻輸入法` 及对应简繁输入源名称
+- PKG 安装脚本：打包时写入 `app_name="RimeFlow"`，不会回退到或终止 `Squirrel.app`
+
+当前仍保留上游图标 `Rime.icns` 和上游 README/LICENSE 资源作为开发占位，正式发布前需完成
+RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。系统目录安装已完成，但输入源启用
+仍需注销/重新登录后验证；从 `~/Library/Rime` 到 `~/Library/RimeFlow` 的可选配置迁移工具
+尚未实现。
 
 ## 4. Windows
 
 ### 4.1 未商业签名验证
 
 - Phase 0 允许生成未商业签名的 NSIS 安装包。
-- 必须验证 Windows SmartScreen 提示、安装路径、TSF 注册、登录后启用、安装/卸载及进程退出。
+- 2026-12-28 已在 Windows 11 实机基于固定 librime `1.19.0` 完成本地构建，并用项目固定
+  自签名证书签署 7 个 Weasel 自有 EXE/DLL 与 NSIS 安装包。
+- 签名安装包 `/S /NORESTART` 安装退出码 0；安装目录、`System32\weasel.dll`、
+  `SysWOW64\weasel.dll` 的哈希与签名构建产物一致且签名者正确。真实 TSF 输入测试中，
+  `nihao` 上屏为 `你好`（见 [testing.md](testing.md)）。
+- 卸载测试后已从官方 0.18.0 备份恢复并核对 `WeaselServer.exe`/`WeaselDeployer.exe`/
+  `rime.dll`/系统 TSF DLL 哈希、注册表、语言配置和 `WeaselServer` 会话 1 运行状态。
+- signed CI `52324039182` 的签名安装包亦已在 Windows 11 实机完成同样一轮安装、签名校验、
+  TSF 真实输入（`nihao`→`你好`）、卸载与官方 0.18.0 恢复；恢复后选中 Weasel TIP 的
+  TSF 冒烟同样通过，语言列表恢复为原始两项（微软拼音 + Weasel）。
+- 上游卸载残留已确认、未修改源码：卸载后安装目录仍留下 `data` 目录；`WeaselTSF/Register.cpp`
+  中 TIP 注册表前缀拼写为 `Software\Microsft\CTF\TIP\`，导致卸载时未能清理
+  `HKLM\SOFTWARE\Microsoft\CTF\TIP\{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}`（CLSID
+  `InprocServer32` 已删除）。
+- 仍需在交互桌面核验 SmartScreen 下载提示、登录/重启后的 TSF 启用、独立 RimeFlow
+  CLSID/Profile GUID 共存安装；本地文件经 SSH 复制，不带 Mark-of-the-Web，不能替代
+  SmartScreen UI 测试。Windows 主机于 2026-12-28 夜间关机，这两项待下次开机补验。
 - 不购买证书，不用其他项目的证书签名或伪装发布者。
 - 稳定自签名接入后，安装包应统一使用项目证书签名，并记录证书指纹与产物哈希；自签名仍
   不保证消除 SmartScreen 首次提示。
@@ -185,9 +262,9 @@ RimeFlow 正式版必须生成并固定新的 CLSID/Profile GUID、注册表根�
 | --- | --- | --- |
 | 产品名 | Weasel / Squirrel / Trime | RimeFlow / 流韵输入法 |
 | Windows CLSID / GUID | 上游固定值 | 生成独立 GUID，禁止重用 |
-| macOS Bundle/Input Source ID | `im.rime.inputmethod.Squirrel*` | 独立 `RimeFlow` 标识 |
+| macOS Bundle/Input Source ID | `im.rime.inputmethod.Squirrel*` | 已提供 `RIMEFLOW_BUILD=1` 独立标识构建并完成系统目录安装；重新登录后的输入源启用与正式默认切换待验证 |
 | Android applicationId | `com.osfans.trime`（debug 加 `.debug`） | 独立 RimeFlow applicationId |
-| 用户数据/日志目录 | 各上游路径 | 独立目录，支持从上游迁移 |
+| 用户数据/日志目录 | 各上游路径 | macOS RimeFlow 模式使用 `~/Library/RimeFlow` 与临时 `rimeflow`；迁移工具待实现 |
 | 后台服务/进程名 | WeaselServer / 输入法进程 | 独立且可由主程序管理 |
 
 标识迁移必须在三个上游原版构建通过后按平台单独进行，并保留上游版权、许可证和兼容说明。
@@ -201,7 +278,9 @@ RimeFlow 正式版必须生成并固定新的 CLSID/Profile GUID、注册表根�
 4. 运行安装、升级、卸载、共存和基本输入测试。
 5. 对 Phase 1 之后版本执行协议、安全、加密和跨端同步测试。
 6. 签名：Android Release 必须使用项目 Release Keystore；macOS 草稿发布要求配置固定自签名
-   Secrets 并校验 `certificate leaf`；Windows 构建签名接入完成前仍须显式标记为开发验证。
+   Secrets 并校验 `certificate leaf`；Windows 草稿发布要求配置
+   `WINDOWS_SIGNING_PFX_BASE64` / `WINDOWS_SIGNING_PFX_PASSPHRASE`，并校验固定证书 SHA-1
+   `495491888456310D5F086EE86472320A28D8508E`。当前仍是开发验证包，不跳过人工复验。
    禁止用 ad-hoc 身份作为正式发布签名。
 7. 生成 SBOM/第三方许可证清单和发布说明。
 8. 版本标签触发 `.github/workflows/release-draft.yml`，只创建草稿预发布。
