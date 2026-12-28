@@ -1,0 +1,53 @@
+name: Server
+
+on:
+  push:
+    paths:
+      - "server/**"
+      - "compose.yaml"
+      - ".github/workflows/server.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "compose.yaml"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.3.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir server install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --dir server typecheck
+
+      - name: Test
+        run: pnpm --dir server test
+
+      - name: Build
+        run: pnpm --dir server build
+
+      - name: Validate Compose configuration
+        run: docker compose config -q
+
+      - name: Build container image
+        run: docker build -t rimeflow-server:ci server

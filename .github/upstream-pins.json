@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-28",
+  "clients": [
+    {
+      "id": "windows",
+      "path": "clients/windows",
+      "fork": "tianwening/rimeflow-weasel",
+      "fork_url": "https://github.com/tianwening/rimeflow-weasel.git",
+      "upstream": "rime/weasel",
+      "upstream_url": "https://github.com/rime/weasel.git",
+      "ref": "0.18.0",
+      "commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
+      "librime_version": "1.13.1",
+      "librime_commit": "1c23358157934bd6e6d6981f0c0164f05393b497"
+    },
+    {
+      "id": "macos",
+      "path": "clients/macos",
+      "fork": "tianwening/rimeflow-squirrel",
+      "fork_url": "https://github.com/tianwening/rimeflow-squirrel.git",
+      "upstream": "rime/squirrel",
+      "upstream_url": "https://github.com/rime/squirrel.git",
+      "ref": "1.1.2",
+      "commit": "876adebaf2f612951dcdca8a591de65401222b9a",
+      "librime_version": "1.16.0",
+      "librime_commit": "a251145d3aafa33871824a40bbec04c966bd8b56"
+    },
+    {
+      "id": "android",
+      "path": "clients/android",
+      "fork": "tianwening/rimeflow-trime",
+      "fork_url": "https://github.com/tianwening/rimeflow-trime.git",
+      "upstream": "osfans/trime",
+      "upstream_url": "https://github.com/osfans/trime.git",
+      "ref": "v3.3.13",
+      "commit": "b5cad1a49095a3652e9188982de400ca3a653f37",
+      "librime_version": "1.17.0-73-g56737cd2",
+      "librime_commit": "56737cd29a4d393a104a2098ece3697aa2810465"
+    }
+  ]
+}

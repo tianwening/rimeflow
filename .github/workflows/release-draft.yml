@@ -1,0 +1,71 @@
+name: Draft developer release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Verify repository pins
+        run: node scripts/verify-pins.mjs
+
+  weasel:
+    uses: ./.github/workflows/client-weasel.yml
+
+  squirrel:
+    uses: ./.github/workflows/client-squirrel.yml
+
+  trime:
+    uses: ./.github/workflows/client-trime.yml
+
+  draft-release:
+    needs:
+      - verify
+      - weasel
+      - squirrel
+      - trime
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download Weasel artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: rimeflow-weasel-unsigned
+          path: dist/windows
+
+      - name: Download Squirrel artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: rimeflow-squirrel-unsigned
+          path: dist/macos
+
+      - name: Download Trime artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: rimeflow-trime-debug
+          path: dist/android
+
+      - name: Create unsigned draft release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "RimeFlow ${{ github.ref_name }} developer draft"
+          draft: true
+          prerelease: true
+          generate_release_notes: true
+          files: dist/**/*
+          body: |
+            此版本由 Phase 0 骨架工作流生成，用于开发验证。
+
+            - 所有安装包均未使用商业签名证书。
+            - 此发布保持为草稿，不会自动公开。
+            - 人工完成构建、安装、共存和回归验证后方可发布。

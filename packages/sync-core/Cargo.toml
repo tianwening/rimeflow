@@ -1,0 +1,15 @@
+[package]
+name = "rimeflow-sync-core"
+description = "Platform-neutral synchronization core skeleton for RimeFlow"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "rimeflow_sync_core"
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+rimeflow-protocol = { path = "../protocol" }

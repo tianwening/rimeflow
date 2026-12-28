@@ -1,0 +1,35 @@
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.tmp
+
+# Build outputs
+/build/
+/output/
+/packages/target/
+/server/coverage/
+/server/dist/
+/server/node_modules/
+/server/data/
+
+# Local environment and runtime data
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+
+# Signing and credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision
+keystore.properties
+key.properties
+
+# Local editor/tool caches
+.cache/
+.turbo/

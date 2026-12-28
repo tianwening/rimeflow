@@ -1,0 +1,39 @@
+name: Squirrel upstream build
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "clients/macos"
+      - ".github/workflows/client-squirrel.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      ARCHS: "arm64 x86_64"
+      SQUIRREL_BUNDLED_RECIPES: "lotem/rime-octagram-data lotem/rime-octagram-data@hant"
+    defaults:
+      run:
+        working-directory: clients/macos
+
+    steps:
+      - name: Checkout repository and recursive submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Build Squirrel package
+        run: ./action-build.sh archive
+
+      - name: Upload unsigned installer artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rimeflow-squirrel-unsigned
+          if-no-files-found: error
+          path: clients/macos/package/Squirrel-*.pkg

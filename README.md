@@ -1,0 +1,117 @@
+# RimeFlow · 流韵输入法
+
+> 让输入自由流转。
+
+[中文](#中文) | [English](#english)
+
+## 中文
+
+RimeFlow（流韵输入法）是一套基于 Rime 生态的现代化、开源、跨平台输入法。项目在保留
+librime、输入方案、用户词库和扩展机制的同时，为目标平台提供原生输入体验、私有设备组、
+端到端加密剪贴板同步和用户词库同步。
+
+### 当前状态
+
+当前处于 **Phase 0：项目初始化及技术验证**。
+
+- 已创建主仓库与三个独立 Fork，并通过 Git Submodule 固定上游发布版本。
+- 已初始化 `rimeflow-protocol`、`rimeflow-sync-core` 和 Hono 服务端骨架。
+- 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
+- **尚未实现**设备配对、加密、WebSocket 同步、剪贴板同步或词库同步业务。
+- 三端安装包目前用于验证上游原版构建；在产品标识迁移、签名和集成验证完成前，不得把
+  Phase 0 构建物作为可用的 RimeFlow 正式版本发布。
+
+详细状态与验证证据见 [开发任务清单](docs/roadmap.md)、[测试说明](docs/testing.md) 和
+[技术验证结果](docs/phase-0-report.md)。
+
+### 仓库规划
+
+| 仓库 | 用途 |
+| --- | --- |
+| `rimeflow` | 主仓库、公共模块、服务端、文档和 CI |
+| `rimeflow-weasel` | Windows 客户端，基于 `rime/weasel` |
+| `rimeflow-squirrel` | macOS 客户端，基于 `rime/squirrel` |
+| `rimeflow-trime` | Android 客户端，基于 `osfans/trime` |
+
+三个客户端是独立 GitHub Fork，各自保留 `origin`（RimeFlow Fork）和 `upstream`（官方上游）。
+主仓库只记录固定的子模块 commit。详见 [仓库管理方案](docs/repository-management.md)。
+
+### 快速开始
+
+```sh
+git clone --recurse-submodules git@github.com:tianwening/rimeflow.git
+cd rimeflow
+sh scripts/bootstrap.sh
+sh scripts/check-environment.sh
+```
+
+公共模块测试：
+
+```sh
+cargo test --manifest-path packages/Cargo.toml --workspace
+pnpm --dir server install --frozen-lockfile
+pnpm --dir server test
+pnpm --dir server build
+```
+
+服务端本地运行：
+
+```sh
+pnpm --dir server dev
+```
+
+Docker Compose 部署占位：
+
+```sh
+docker compose config
+docker compose up --build
+```
+
+服务端当前仅提供 `/healthz`、`/readyz` 和 `/api/v1/meta`；`/ws` 会明确返回未实现错误。
+
+### 文档
+
+- [产品需求](docs/product-requirements.md)
+- [总体架构](docs/architecture.md)
+- [仓库管理](docs/repository-management.md)
+- [上游同步](docs/upstream-sync.md)
+- [Android 底座选型](docs/android-selection.md)
+- [同步协议](docs/sync-protocol.md)
+- [安全设计](docs/security-design.md)
+- [剪贴板同步](docs/clipboard-sync.md)
+- [词库与词频同步](docs/rime-dictionary-sync.md)
+- [构建指南](docs/build-guide.md)
+- [签名与发布](docs/signing-and-release.md)
+- [服务端部署](docs/deployment.md)
+- [测试](docs/testing.md)
+- [许可证](docs/licensing.md)
+- [路线图](docs/roadmap.md)
+
+### 许可证
+
+主仓库原创代码默认采用 Apache-2.0；服务端包采用 AGPL-3.0-only；三个客户端 Fork
+分别保留上游 GPL-3.0 许可证和版权声明。详见 [docs/licensing.md](docs/licensing.md)。
+
+---
+
+## English
+
+RimeFlow is a modern, open-source, cross-platform Rime input method with end-to-end
+encrypted clipboard and dictionary sync, private device pairing, and self-hosting support.
+
+### Project Status
+
+The project is currently in **Phase 0: initialization and technical validation**.
+
+- The main repository and three upstream forks are created; client revisions are pinned
+  as Git submodules.
+- Rust protocol/sync-core skeletons and a Hono/SQLite server skeleton exist.
+- Docker Compose, repository scripts, and GitHub Actions workflows are present.
+- Pairing, encryption, clipboard sync, and dictionary sync are **not implemented yet**.
+- Phase 0 build artifacts are validation outputs, not production releases.
+
+The project intentionally preserves the upstream input engines and native input-method
+integration. librime is not forked or modified unless a validated blocker requires it.
+
+See the Chinese documentation under [`docs/`](docs) for architecture, security, build,
+deployment, licensing, and the detailed roadmap.

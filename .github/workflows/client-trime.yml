@@ -1,0 +1,48 @@
+name: Trime upstream build
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "clients/android"
+      - ".github/workflows/client-trime.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    env:
+      BUILD_ABI: "armeabi-v7a,arm64-v8a,x86,x86_64"
+
+    steps:
+      - name: Checkout repository and recursive submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools cmake;4.1.2"
+
+      - name: Build Trime debug APK
+        working-directory: clients/android
+        run: make debug
+
+      - name: Upload unsigned debug APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rimeflow-trime-debug
+          if-no-files-found: error
+          path: clients/android/app/build/outputs/apk/debug/*.apk

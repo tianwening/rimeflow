@@ -1,0 +1,111 @@
+name: Weasel upstream build
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "clients/windows"
+      - ".github/workflows/client-weasel.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      boost_version: 1.84.0
+      BOOST_ROOT: ${{ github.workspace }}\clients\windows\deps\boost_1_84_0
+      SDKVER: 10.0.19041.0
+    defaults:
+      run:
+        working-directory: clients/windows
+
+    steps:
+      - name: Checkout repository and recursive submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Configure upstream build environment
+        shell: bash
+        run: cp env.vs2022.bat env.bat
+
+      - name: Cache Boost
+        id: cache-boost
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.BOOST_ROOT }}
+          key: ${{ runner.os }}-rimeflow-boost-${{ env.boost_version }}
+
+      - name: Install Boost
+        if: steps.cache-boost.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          ./install_boost.bat
+          ./build.bat boost arm64
+
+      - name: Set up MSVC developer environment
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+          sdk: ${{ env.SDKVER }}
+
+      - name: Cache bundled WinSparkle
+        id: cache-winsparkle
+        uses: actions/cache@v6
+        with:
+          path: |
+            clients/windows/winsparkle/x64/Release/WinSparkle.dll
+            clients/windows/winsparkle/x64/Release/WinSparkle.lib
+            clients/windows/winsparkle/Release/WinSparkle.dll
+            clients/windows/winsparkle/Release/WinSparkle.lib
+          key: ${{ runner.os }}-rimeflow-winsparkle-v0.9.2
+
+      - name: Build bundled WinSparkle
+        if: steps.cache-winsparkle.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone https://github.com/vslavik/winsparkle.git -b v0.9.2 --depth 1 winsparkle
+          Set-Location winsparkle
+          git submodule update --init --recursive
+          Copy-Item ..\bundled_winsparkle.patch .
+          git apply bundled_winsparkle.patch
+          nuget restore
+          msbuild -m -t:Build -p:Configuration=Release -p:Platform=x64 WinSparkle.sln
+          msbuild -m -t:Build -p:Configuration=Release -p:Platform=Win32 WinSparkle.sln
+
+      - name: Install WinSparkle files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item .\winsparkle\x64\Release\WinSparkle.dll .\output\
+          Copy-Item .\winsparkle\x64\Release\WinSparkle.lib .\lib64\
+          Copy-Item .\winsparkle\Release\WinSparkle.dll .\output\Win32\
+          Copy-Item .\winsparkle\Release\WinSparkle.lib .\lib\
+
+      - name: Get upstream librime binaries
+        shell: pwsh
+        run: .\get-rime.ps1 -use dev
+
+      - name: Build Rime data
+        shell: pwsh
+        run: .\build.bat data
+
+      - name: Build Weasel installer
+        shell: pwsh
+        run: .\build.bat arm64 installer
+
+      - name: Test language profile helper
+        shell: powershell
+        run: .\test\TestWeaselLanguageProfile.ps1
+
+      - name: Upload unsigned installer artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rimeflow-weasel-unsigned
+          if-no-files-found: error
+          path: clients/windows/output/archives/weasel*.exe

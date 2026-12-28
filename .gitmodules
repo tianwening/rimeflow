@@ -1,0 +1,12 @@
+[submodule "clients/windows"]
+	path = clients/windows
+	url = https://github.com/tianwening/rimeflow-weasel.git
+	upstream = https://github.com/rime/weasel.git
+[submodule "clients/macos"]
+	path = clients/macos
+	url = https://github.com/tianwening/rimeflow-squirrel.git
+	upstream = https://github.com/rime/squirrel.git
+[submodule "clients/android"]
+	path = clients/android
+	url = https://github.com/tianwening/rimeflow-trime.git
+	upstream = https://github.com/osfans/trime.git

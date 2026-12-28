@@ -1,0 +1,35 @@
+name: Repository integrity
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Configure client remotes
+        run: sh scripts/configure-remotes.sh
+
+      - name: Verify submodule pins and remotes
+        run: node scripts/verify-pins.mjs --remotes
+
+      - name: Verify upstream license files are present
+        run: node scripts/check-licenses.mjs
+
+      - name: Audit Trime bundled keyboard presets
+        run: sh scripts/check-trime-assets.sh

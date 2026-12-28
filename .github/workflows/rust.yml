@@ -1,0 +1,37 @@
+name: Rust public packages
+
+on:
+  push:
+    paths:
+      - "packages/**"
+      - "tests/protocol/**"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    paths:
+      - "packages/**"
+      - "tests/protocol/**"
+      - ".github/workflows/rust.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path packages/Cargo.toml --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --manifest-path packages/Cargo.toml --workspace --all-targets -- -D warnings
+
+      - name: Run protocol and core tests
+        run: cargo test --manifest-path packages/Cargo.toml --workspace

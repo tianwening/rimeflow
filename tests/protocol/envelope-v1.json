@@ -1,0 +1,16 @@
+{
+  "protocol_version": 1,
+  "message_id": "018f6a8c-0000-7000-8000-000000000001",
+  "kind": "clipboard",
+  "sender_device_id": "dev_macos_001",
+  "recipient_device_id": "dev_android_001",
+  "device_group_id": "grp_personal_001",
+  "sent_at_unix_ms": 1798435200000,
+  "expires_at_unix_ms": 1798438800000,
+  "body": {
+    "cipher_suite": "pending-phase-1",
+    "nonce": "AAECAwQFBgcICQoLDA0ODw",
+    "ciphertext": "cGhhc2UtMC1vcGFxdWUtcGF5bG9hZA",
+    "associated_data": "djE6Y2xpcGJvYXJkOm1zZw"
+  }
+}
