@@ -37,7 +37,7 @@ jobs:
         run: cargo test --manifest-path packages/Cargo.toml --workspace
 
   macos-ffi:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
 
