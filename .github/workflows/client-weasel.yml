@@ -87,9 +87,12 @@ jobs:
           Copy-Item .\winsparkle\Release\WinSparkle.dll .\output\Win32\
           Copy-Item .\winsparkle\Release\WinSparkle.lib .\lib\
 
-      - name: Get upstream librime binaries
+      - name: Get pinned upstream librime binaries
         shell: pwsh
-        run: .\get-rime.ps1 -use dev
+        run: |
+          $pins = Get-Content "$env:GITHUB_WORKSPACE\.github\upstream-pins.json" -Raw | ConvertFrom-Json
+          $client = $pins.clients | Where-Object { $_.id -eq "windows" }
+          .\get-rime.ps1 -use dev -tag $client.librime_version
 
       - name: Build Rime data
         shell: pwsh
