@@ -5,7 +5,7 @@ import { createApp, SERVICE_NAME, SERVICE_VERSION } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
 
-test("health endpoint reports Phase 0 service metadata", async () => {
+test("health endpoint reports service metadata", async () => {
   const db = openDatabase(":memory:");
   try {
     const app = createApp(db);
@@ -37,7 +37,7 @@ test("ready endpoint confirms SQLite access", async () => {
   }
 });
 
-test("meta endpoint explicitly disables Phase 1 capabilities", async () => {
+test("meta endpoint advertises Phase 1 capabilities", async () => {
   const db = openDatabase(":memory:");
   try {
     const app = createApp(db);
@@ -47,10 +47,10 @@ test("meta endpoint explicitly disables Phase 1 capabilities", async () => {
       phase: string;
       capabilities: Record<string, boolean>;
     };
-    assert.equal(body.phase, "phase-0");
+    assert.equal(body.phase, "phase-1");
     assert.deepEqual(body.capabilities, {
-      pairing: false,
-      clipboard_sync: false,
+      pairing: true,
+      clipboard_sync: true,
       rime_dictionary_sync: false,
     });
   } finally {

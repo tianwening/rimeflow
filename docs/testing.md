@@ -254,3 +254,14 @@ Rust 模块、服务端骨架、仓库完整性和依赖安全检查通过，mac
 及其 Swift FFI 静态/动态与跨架构链接也已验证。该结论不代表 Windows SmartScreen/独立标识
 共存、macOS 重新登录后的输入源启用与升级权限继承、Android JNI、跨端同步、词库合并或
 商业/Release 签名已经验证；这些项目必须进入 Phase 1 及后续阶段的验收门禁。
+
+## Phase 1/2 验证记录（2026-12-29）
+
+- 服务端：`typecheck`、`test`（13 项）、`build` 全部通过。
+- Rust：`fmt --check`、`clippy -D warnings`、`test`（15 项）通过；macOS 通用库 Swift FFI 探针
+  完成 Ed25519/X25519/XChaCha20-Poly1305 加解密往返；Android arm64 交叉编译通过。
+- Android：arm64 Debug APK 构建成功；Android 15 模拟器完成安装、默认输入法设置、
+  设备注册、与 Rust CLI 对端配对、双向加密剪贴板同步、自动写入系统剪贴板。
+- 未验证：全 ABI 构建（armeabi-v7a 上游 Lua 编译错误）、Trime 九宫格/全键盘实际输入、
+  断网重连/撤销端到端复测、macOS/Windows 客户端 UI 集成。详见
+  [phase-1-2-report.md](phase-1-2-report.md)。

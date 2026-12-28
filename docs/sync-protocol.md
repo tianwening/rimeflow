@@ -1,150 +1,133 @@
-# RimeFlow 同步协议
+# RimeFlow 同步协议 v1（Phase 1 实现）
 
-## 1. 状态与目标
+## 1. 状态
 
-本文定义协议 v1 的设计边界和当前骨架字段。**Phase 0 尚未实现配对、认证、加密、消息路由或
-离线同步**；`rimeflow-protocol` 中的类型只用于后续开发和兼容性测试。
+本文描述实现于 `packages/protocol`、`packages/sync-core` 和 `server/` 的协议 v1。
+Phase 1 已实现设备注册、一次性邀请配对、设备管理/撤销、端到端加密信封、离线队列、
+ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用同一 Rust 密码核心。
+词库同步（Phase 3）尚未实现，`/api/v1/meta` 中 `rime_dictionary_sync` 仍为 `false`。
 
-目标：
+## 2. 密码套件
 
-- 设备组之间进行私有同步，不要求用户注册账号。
-- 服务端可验证设备身份、组权限和路由，但无法读取业务明文。
-- 支持实时 WebSocket、断线重连、离线消息、幂等 ACK 和旧消息过期。
-- 协议可独立版本化，客户端升级后能与受支持的服务端互操作。
-- 元数据最小化，日志不包含载荷明文。
+固定套件标识：`x25519-xchacha20poly1305-sha256-v1`。客户端只使用 Rust 公共核心的
+成熟原语实现，不自行设计算法：
 
-## 2. 传输
+- 设备身份：Ed25519 签名密钥对（32 字节 seed）。`device_id = "dev_" + hex(SHA-256("rimeflow-device-id-v1:" || ed25519_pub)[0..16])`。
+- 配对加密密钥：每台设备一组静态 X25519 密钥对。
+- 两两会话密钥（pairwise key）：
+  `HKDF-SHA256(ikm = X25519(own_sk, peer_pk), salt = "rimeflow-pairwise-salt-v1", info = "rimeflow-pairwise-v1|" + min(deviceA, deviceB) + "|" + max(deviceA, deviceB))`。
+  双端推导同一密钥；全零共享密钥被拒绝。
+- 信封加密：XChaCha20-Poly1305，每条消息 24 字节随机 nonce，不重用。
+- 编码：公钥/私钥/签名/nonce/密文均为无填充 Base64URL；邀请哈希为 64 位小写 hex。
+- 消息按接收设备逐一加密（fan-out），因此服务器无需组密钥即可转发，同时不接触明文。
 
-- 基础连接：HTTPS，WebSocket 使用 WSS。
-- 当前服务端入口：
-  - `GET /healthz`：进程存活。
-  - `GET /readyz`：SQLite 可用性。
-  - `GET /api/v1/meta`：服务/协议版本和当前能力声明。
-  - `GET /ws`：WebSocket 入口；Phase 0 接收后立即以 `1008` 关闭并返回未实现错误。
-- 正式协议在 `/api/v1` 下增加配对、设备、密钥和同步端点；端口和路径可配置，不写死到客户端。
+## 3. 配对流程
 
-## 3. 信封
+1. 邀请方 A 本地生成随机 32 字节 `invite_secret` 与 `invite_id = "inv_" + hex(16 随机字节)`。
+   `invite_hash = hex(SHA-256("rimeflow-invite-v1:" + invite_secret))`。
+   `invite_payload` 为 JSON：版本、邀请 ID、A 的设备 ID/名称/平台/Ed25519 公钥/X25519 公钥、创建与过期时间。
+2. A 调用 `POST /api/v1/pairing/invites`（Bearer 鉴权）登记邀请；有效期 ≤ 15 分钟，默认 10 分钟。
+3. 加入方 B 通过二维码/链接或手工输入获得 `invite_id`、`invite_secret`、`invite_payload`。
+   B 本地生成自己的身份（不预先注册到服务器），校验证书与有效期后用 Ed25519 对
+   `rimeflow-pair-join-v1\n{invite_id}\n{joiner_device_id}\n{joiner_ed25519_pub}\n{joiner_x25519_pub}\n{nonce}\n{sent_at}` 签名，生成 `join_payload`。
+4. B 调用 `POST /api/v1/pairing/invites/:invite_id/join`，提交设备字段、`invite_secret`、`join_payload`。
+   服务端校验邀请哈希、有效期与状态，创建 `pending` 请求，返回 `request_id` 和一次性 `request_secret`。
+5. A 调用 `GET /api/v1/pairing/requests?invite_id=...` 查看请求；确认前必须验证 `join_payload` 签名
+   （`rimeflow_core_confirm_invite` 内部完成）。A 对
+   `rimeflow-pair-confirm-v1\n{invite_id}\n{group_id}\n{inviter_device_id}\n{joiner_device_id}\n{inviter_ed25519_pub}\n{inviter_x25519_pub}\n{confirmed_at}` 签名生成 `confirm_payload`，调用
+   `POST /api/v1/pairing/requests/:request_id/confirm`。
+6. 服务端在事务内创建 B 的设备记录与访问令牌，消费该邀请。
+7. B 轮询 `GET /api/v1/pairing/requests/:request_id?secret=...`；`confirmed` 时一次性取得 `token`
+   与 `confirm_payload`，用 A 在邀请中的公钥验证签名并保存 `group_id`。令牌交付后再次轮询不再返回。
+8. 未确认、过期、已消费邀请和跨组请求均被拒绝。`invite_secret` 会经 HTTPS 发送给服务端用于兑换邀请，
+   因此它是一次性邀请凭证；不得作为长期密钥。低熵人工短码配对（PAKE）属于后续增强项。
 
-当前 Rust 结构位于 `packages/protocol/src/lib.rs`：
+## 4. 信封与签名
 
-| 字段 | 类型 | 说明 |
+`Envelope`（`packages/protocol/src/lib.rs`）字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `protocol_version` | `1` |
+| `message_id` | `msg_` + 32 位 hex 随机数；幂等键 |
+| `kind` | `clipboard`、`keepalive`、`ack` 等枚举字符串 |
+| `sender_device_id` / `recipient_device_id` | 发送与目标设备；Phase 1 始终定向到单台设备 |
+| `device_group_id` | 私有设备组 ID |
+| `sent_at_unix_ms` / `expires_at_unix_ms` | 时间戳（默认 TTL 7 天，最大 30 天） |
+| `body` | `cipher_suite`、`nonce`、`ciphertext`、可选 `associated_data` |
+| `signature` | Ed25519，对下述签名输入签名；服务端原样存储 |
+
+规范 AAD（UTF-8）：
+`rimeflow-envelope-v1\n{protocol_version}\n{message_id}\n{kind}\n{sender_device_id}\n{recipient_device_id}\n{device_group_id}\n{sent_at_unix_ms}\n{expires_at_unix_ms}`（缺失字段以空串占位）。
+
+签名输入：`rimeflow-envelope-sig-v1\n{AAD}\n{ciphertext_b64}`，由发送设备 Ed25519 私钥签名。
+接收端校验：协议版本、发送者与目标设备 ID、发送者签名、套件标识、AEAD 解密。任何元数据或密文篡改
+均被拒绝（`invalid_signature` / `authentication_failed`）。
+
+剪贴板明文为 UTF-8 JSON（`ClipboardPayload`）：
+`{version:1, content_type:"text_plain", text, digest_sha256, byte_len, copied_at_unix_ms, source_app?}`。
+
+## 5. HTTP API
+
+除 `/healthz`、`/readyz`、`/api/v1/meta`、注册和配对查询外均需
+`Authorization: Bearer <device_token>`。错误统一为 JSON `{ "error": "code" }`。
+
+| 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `protocol_version` | `u16` | 当前为 `1` |
-| `message_id` | string | 全局唯一随机/有序 ID，用于去重与 ACK |
-| `kind` | enum | `pairing_invite`、`pairing_accept`、`pairing_confirm`、`clipboard`、`dictionary_revision`、`ack`、`keepalive` |
-| `sender_device_id` | string | 发送设备稳定 ID |
-| `recipient_device_id` | string/null | 定向消息的目标设备；组广播可为空 |
-| `device_group_id` | string/null | 私有设备组 ID；配对完成前可为空 |
-| `sent_at_unix_ms` | int64 | 客户端记录的发送时间 |
-| `expires_at_unix_ms` | int64/null | 服务端和客户端都应执行的过期时间 |
-| `body` | object | `cipher_suite`、`nonce`、`ciphertext`、可选 `associated_data` |
+| GET | `/healthz`、`/readyz` | 存活与 SQLite 就绪检查 |
+| GET | `/api/v1/meta` | `phase: "phase-1"`，能力声明 |
+| POST | `/api/v1/devices/register` | 创建新设备组与首台设备，返回 `token`/`group_id` |
+| GET | `/api/v1/devices` | 列出同组设备（含公钥与状态，不含令牌） |
+| PATCH | `/api/v1/devices/:id` | 修改显示名称 |
+| DELETE | `/api/v1/devices/:id` | 撤销同组其他设备：状态置 revoked、清理其消息、`group_epoch+1`、关闭其在线连接 |
+| POST | `/api/v1/pairing/invites` | 创建邀请 |
+| GET | `/api/v1/pairing/invites/:id` | 查询邀请状态与载荷 |
+| POST | `/api/v1/pairing/invites/:id/join` | 兑换邀请并创建待确认请求 |
+| GET | `/api/v1/pairing/requests?invite_id=` | 邀请方查看待确认请求（需鉴权） |
+| POST | `/api/v1/pairing/requests/:id/confirm` | 邀请方确认并创建加入设备 |
+| POST | `/api/v1/pairing/requests/:id/reject` | 邀请方拒绝 |
+| GET | `/api/v1/pairing/requests/:id?secret=` | 加入方轮询确认结果并一次性取回令牌 |
+| POST | `/api/v1/messages` | 提交加密信封；同一发送者重复 `message_id` 幂等返回原 `server_sequence` |
+| GET | `/api/v1/messages/pending?after=&limit=` | 拉取游标之后、未过期、目标为本人或组广播的他方消息 |
+| POST | `/api/v1/messages/ack` | `{server_sequence}` 单调推进游标 |
+| GET | `/api/v1/sync/status` | `latest_sequence`、`cursor`、`pending`、`group_epoch` |
 
-`nonce`、`ciphertext`、`associated_data` 使用无填充 Base64URL 编码。`cipher_suite` 标识后续
-确认的成熟算法套件，不因字段名或服务端配置而临时改变语义。
+服务端限制与校验：信封 ≤ 256 KiB、剪贴板密文字段上限、邀请 TTL ≤ 15 分钟、待确认请求 TTL 10 分钟、
+每设备 300 条/分钟限流、发送者/设备组必须与认证设备一致、收件人必须为同组 active 设备。
+过期消息/邀请与待确认请求由定时清理（每 5 分钟）移除。
 
-辅助类型：
+## 6. WebSocket 帧
 
-- `ClipboardMetadata`：内容类型、SHA-256 摘要、字节长度、可选来源应用。
-- `RimeSyncMetadata`：数据集类型、名称、设备安装标识、修订、tick、长度和摘要。
-- `ClientHello`：协议版本、客户端名称/版本、平台和能力列表。
+入口 `GET /ws`。连接后 10 秒内首帧必须为：
+`{"type":"hello","protocol_version":1,"token":"..."}`。
+鉴权失败以 `1008` 关闭并返回 `{"type":"error","code":"unauthorized_device"}`。
 
-## 4. 安全边界
+服务端 → 客户端：
 
-- `EncryptedBody` 的业务明文只能在已配对设备中解密；服务端不得保存明文、会话密钥或可解密
-  密钥材料。
-- `associated_data` 必须绑定至少：协议版本、消息类型、设备组、发送设备、接收设备、消息 ID
-  和过期时间。具体编码在密码实现前固定并加入测试向量。
-- 服务端可检查路由元数据、大小、过期时间和重复 ID，但不得把时间戳当作唯一认证机制。
-- 消息在入队、转发、重试和离线存储时都保持密文。
-- `message_id` 用于幂等；重复投递不得产生重复历史、二次写入或重复 ACK 状态。
+- `hello_ok`：`device_id`、`group_id`、`latest_sequence`、`group_epoch`、`cursor`。
+- `message`：`server_sequence`、`envelope`（仅转发给同组其他 active 设备；定向消息只发给收件人）。
+- `pending_result`：`messages`、`latest_sequence`、`cursor`、`acknowledged_sequence`。
+- `sent`：`message_id`、`server_sequence`、`duplicate`。
+- `acked`：`last_acked_server_sequence`。
+- `pong`：`server_time_unix_ms`。
+- `error`：`code` 与可选 `status`。
 
-## 5. 配对流程（待实现）
+客户端 → 服务端：`hello`、`send`（`envelope`）、`pending`（`after?`/`limit?`）、`ack`（`server_sequence`）、`ping`。
+每帧重新校验设备仍为 active；设备被撤销时连接立即收到 `device_revoked` 并以 `1008` 关闭。
+单帧上限 300 KiB。日志不记录令牌、明文或密文内容。
 
-建议流程：
+## 7. 投递、ACK 与排序
 
-1. 已授权设备 A 生成高熵、短有效期的一次性邀请，并把邀请包装为二维码或短码。
-2. 新设备 B 读取邀请，验证邀请格式和有效期，生成自己的设备身份并提交加入请求。
-3. A 本地显示 B 的设备名称、平台和密钥指纹，要求用户明确确认。
-4. A、B 通过经过审查的密钥交换完成相互认证；二维码或设备确认提供带外验证，防止中间人。
-5. 服务端创建组内成员关系，分配设备 ID；未确认、过期、已使用或来自其他组的邀请一律拒绝。
-6. 客户端保存组授权状态和本地私钥句柄，用户可随时撤销。
+- `server_sequence` 单调递增；`device_cursors` 持久化每台设备已确认游标。
+- 至少一次投递 + 客户端幂等：客户端以 `message_id` 去重，剪贴板历史按文本合并更新时间。
+- 重连后发送 `hello` → `pending`（从本地已确认游标开始）→ 按序处理 → ACK 最高序号。
+- 离线消息默认 7 天过期；过期条目在拉取前过滤并由清理任务删除。
+- 业务顺序以 `copied_at_unix_ms` 与本地策略判断，不依赖服务器投递顺序。
+- 发送端始终通过 HTTPS POST 提交消息（幂等、可重试），WebSocket 负责实时接收与在线状态。
 
-一次性短码如保留人工输入形式，应使用 PAKE 或等价抗离线暴力猜测机制，不能把低熵短码直接
-当普通口令哈希。具体协议和库在 Phase 1 安全验证后确定。
+## 8. 平台接入与边界
 
-## 6. 剪贴板消息
-
-1. 设备 A 本地产生新 clipboard event，生成随机 `message_id` 和内容摘要。
-2. 根据用户开关与设备权限，对明文进行敏感内容检查和大小限制。
-3. 为每个目标设备构造加密载荷，元数据放入 `ClipboardMetadata`。
-4. 服务端验证 A 属于目标设备组且有权发送到目标设备；保存密文离线消息并推送。
-5. 设备 B 收到后验证版本、组、发送者、接收者、有效期、重放状态和密文认证。
-6. B 幂等写入历史并返回 ACK；根据用户设置和冲突策略决定是否自动写入系统剪贴板。
-
-详细去重、循环保护、排序和自动写入策略见 [clipboard-sync.md](clipboard-sync.md)。
-
-## 7. Rime 词库消息
-
-1. 客户端在本机安全执行 Rime 备份，得到只含用户数据的快照/清单。
-2. `RimeSyncMetadata` 描述数据集、安装标识、修订/ tick、摘要和长度，内容被分块加密。
-3. 服务端只保存加密块和路由元数据，不解析 YAML 或用户词库。
-4. 接收端校验版本、摘要、分块完整性和空间限制，再写入隔离暂存区。
-5. 客户端只调用 Rime 快照合并机制并入本地用户库，不覆盖正在使用的 LevelDB 文件。
-6. 合并结果、失败、冲突和备份状态通过 ACK/状态消息返回。
-
-详细兼容性见 [rime-dictionary-sync.md](rime-dictionary-sync.md)。
-
-## 8. 投递、ACK 与离线
-
-- 语义：至少一次投递 + 幂等接收，达到业务上的只处理一次。
-- 服务端为每个设备组/设备分配单调递增的游标 `server_sequence`。
-- 客户端确认游标以前的消息后才允许服务端清理离线副本。
-- 离线消息带 TTL，过期后返回明确过期错误，不静默当成功。
-- 重连后先认证、交换游标、拉取缺失消息，再恢复实时流。
-- 网络重试使用指数退避和抖动；客户端在收到永久错误（如设备被移除、密钥版本过低）时停止
-  无意义重试。
-- 服务端重启不能导致游标回退；关键状态在 SQLite 事务中提交。
-
-## 9. 顺序与冲突
-
-- 服务端游标只保证传输顺序，不代表业务数据的因果新旧。
-- 剪贴板事件使用带设备 ID 的逻辑时钟（HLC 或等价全序）比较，禁止仅依赖墙钟。
-- 同一事件的重复、乱序与延迟副本只能更新历史记录，不能自动覆盖更新的本地系统剪贴板。
-- Rime 用户词典保留每台设备的安装标识和快照，合并交给 librime 的 `UserDbMerger`。
-- 配置类数据的结构化三方合并属于 Phase 3，不能在协议层默认为“最后写入覆盖”。
-
-## 10. 错误模型
-
-后续 C ABI、服务端 JSON 和客户端状态使用稳定代码：
-
-- `unauthorized_device`
-- `device_revoked`
-- `group_mismatch`
-- `pairing_expired`
-- `pairing_already_used`
-- `unsupported_protocol_version`
-- `unsupported_cipher_suite`
-- `message_expired`
-- `message_too_large`
-- `replay_detected`
-- `rate_limited`
-- `temporary_unavailable`
-
-面向用户的文案可本地化，但日志和指标不得包含载荷明文。
-
-## 11. 兼容策略
-
-- `protocol_version` 只在大版本不兼容时递增；兼容新增字段必须可忽略。
-- 服务端通过 `/api/v1/meta` 声明能力和支持版本，客户端启动时协商。
-- v1 新客户端在旧服务端缺少必需能力时，应保持本地离线输入和历史正常，并显示明确升级提示。
-- 新客户端遇到未知 `kind` 时忽略具体业务并保留诊断状态，不执行未知行为。
-- 每个协议变更都要更新 `tests/protocol` fixture 和兼容性测试。
-
-## 12. 待安全评审项
-
-- 密码套件和成熟密码库选择。
-- 设备身份、配对、组密钥/配对密钥分发和轮换流程。
-- 元数据最小化及是否支持隐藏发送者/内容类型。
-- 分块与压缩顺序，防止压缩侧信道。
-- 服务端游标清理、TTL、配额与限流参数。
-- 协议模糊测试、重放测试和跨语言消息向量。
+- 服务端无法解密 `ciphertext`；可见元数据为设备 ID、类型、长度、时间戳与路由。
+- 客户端本地持久化：Android 当前使用应用私有 `SharedPreferences`（含 token 与身份 JSON），
+  尚未接入 Android Keystore 包裹，属于 Phase 2 之后的安全加固项；不得在日志中输出这些值。
+- Windows/macOS 客户端接入尚未提交（见 `docs/phase-1-2-report.md`）；其目标 FFI 与本协议一致。

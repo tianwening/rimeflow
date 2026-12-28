@@ -3,14 +3,29 @@ import { join } from "node:path";
 
 import { createApp, SERVICE_NAME, SERVICE_VERSION } from "./app.js";
 import { loadConfig } from "./config.js";
-import { openDatabase } from "./db.js";
-import { registerPhase0WebSocket } from "./ws.js";
+import { openDatabase, runCleanup } from "./db.js";
+import { SyncHub } from "./hub.js";
+import { registerSyncWebSocket } from "./ws.js";
 
 const config = loadConfig();
 const databasePath = join(config.dataDir, "rimeflow.sqlite");
 const db = openDatabase(databasePath);
-const app = createApp(db);
-const injectWebSocket = registerPhase0WebSocket(app);
+const hub = new SyncHub(db);
+const app = createApp(db, hub);
+const injectWebSocket = registerSyncWebSocket(app, db, hub);
+
+const cleanupIntervalMs = 5 * 60 * 1000;
+const cleanupTimer = setInterval(() => {
+  try {
+    runCleanup(db);
+  } catch (error) {
+    console.error(
+      "cleanup failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
+}, cleanupIntervalMs);
+cleanupTimer.unref();
 
 const server = serve(
   {
@@ -34,6 +49,8 @@ function shutdown(signal: string): void {
   }
   shuttingDown = true;
   console.log(`Received ${signal}; shutting down`);
+  clearInterval(cleanupTimer);
+  hub.closeAll();
   server.close(() => {
     db.close();
     process.exitCode = 0;

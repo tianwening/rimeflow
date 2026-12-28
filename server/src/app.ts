@@ -1,13 +1,26 @@
 import { Hono } from "hono";
 
+import { createAuthMiddleware, type AppEnv } from "./auth.js";
 import { checkDatabase, type AppDatabase } from "./db.js";
+import { registerDeviceRoutes } from "./devices.js";
+import { SyncHub } from "./hub.js";
+import { registerMessageRoutes } from "./messages.js";
+import { registerPairingRoutes } from "./pairing.js";
 import { PROTOCOL_VERSION } from "./protocol-version.js";
 
 export const SERVICE_NAME = "rimeflow-server";
 export const SERVICE_VERSION = "0.1.0";
 
-export function createApp(db: AppDatabase): Hono {
-  const app = new Hono();
+export function createApp(db: AppDatabase, hub: SyncHub = new SyncHub(db)): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  const auth = createAuthMiddleware(db);
+
+  app.use("*", async (c, next) => {
+    c.set("hub", hub);
+    await next();
+  });
+
+  app.onError((_error, c) => c.json({ error: "internal_error" }, 500));
 
   app.get("/healthz", (c) =>
     c.json({
@@ -33,15 +46,19 @@ export function createApp(db: AppDatabase): Hono {
     c.json({
       service: SERVICE_NAME,
       version: SERVICE_VERSION,
-      phase: "phase-0",
+      phase: "phase-1",
       protocol_version: PROTOCOL_VERSION,
       capabilities: {
-        pairing: false,
-        clipboard_sync: false,
+        pairing: true,
+        clipboard_sync: true,
         rime_dictionary_sync: false,
       },
     }),
   );
+
+  registerDeviceRoutes(app, db, auth, hub);
+  registerPairingRoutes(app, db, auth);
+  registerMessageRoutes(app, db, auth);
 
   return app;
 }

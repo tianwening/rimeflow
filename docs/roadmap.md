@@ -125,3 +125,12 @@
 - 主题皮肤、自动更新、局域网发现/直连、WebDAV 后端和自定义 AI 模型。
 
 这些能力不得提前引入到 Phase 0/1 的复杂架构中。
+
+## 最新进度（2026-12-29）
+
+- Phase 0：已完成初始化、仓库/子模块、上游原版构建与签名/FFI 验证（见 `phase-0-report.md`）。
+- Phase 1：服务端、Rust 公共核心已完成并通过测试；Android 侧接入完成（提前到 Phase 2 范围）；
+  macOS/Windows 桌面客户端接入尚未完成。
+- Phase 2：Android JNI、配对、WebSocket 同步、剪贴板历史与自动写入已在模拟器验证；
+  Trime 原版输入体验、全 ABI 构建、断网/重连真机复测待办。
+- 详细结果与风险见 [phase-1-2-report.md](phase-1-2-report.md)。

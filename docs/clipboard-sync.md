@@ -144,3 +144,12 @@
 6. 服务端不可用时输入法正常，剪贴板操作不卡顿。
 7. 来源设备、时间、在线状态和同步错误正确显示。
 8. 多设备组之间数据完全隔离。
+
+## 当前实现状态（2026-12-29）
+
+- 已实现并验证：服务端配对/设备/加密信封/离线队列/ACK/撤销；Rust 公共核心加密与签名；
+  Android（Trime Fork）配对界面、WebSocket 同步、历史入库、自动写入开关，并在 Android 15
+  模拟器与 Rust CLI 对端完成双向剪贴板同步验证。详见 [phase-1-2-report.md](phase-1-2-report.md)。
+- 未完成：macOS Squirrel 与 Windows Weasel 客户端接入；二维码扫描；来源设备在
+  Trime 剪贴板面板中的 UI 展示；敏感内容过滤与细化冲突策略。协议细节见
+  [sync-protocol.md](sync-protocol.md)。

@@ -133,3 +133,11 @@ Trime 保留 Rime 的 YAML 方案、`default.custom.yaml`、用户目录和部�
 | 四个 ABI 的 Rust/NDK 产物 | 包体与构建复杂度增加 | 建立 ABI 产物矩阵和缓存，发布前核对大小 |
 | 高版本 SDK/AGP/JDK 组合 | 构建失败或依赖漂移 | 固定版本，CI 复现，必要时记录最小可行组合 |
 | 厂商 ROM 差异 | 后台、剪贴板、进程回收行为不同 | 真机矩阵测试，提供手动同步和恢复入口 |
+
+## Phase 2 进展（2026-12-29）
+
+- 在 Trime Fork 中新增独立 `com.osfans.trime.rimeflow` 包，未修改 librime 与键盘主链路。
+- arm64-v8a Debug APK 构建、Android 15 模拟器安装、默认输入法设置、配对与加密剪贴板同步已验证。
+- 全 ABI 构建在 armeabi-v7a 上遇到上游 `librime-lua` 的 `fseeko/ftello` 编译错误（NDK 30），
+  待处理；九宫格/全键盘实际输入与真机 ROM 后台限制尚未验证。详见
+  [phase-1-2-report.md](phase-1-2-report.md)。
