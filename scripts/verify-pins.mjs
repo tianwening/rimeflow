@@ -22,7 +22,16 @@ function normalizeRemote(url) {
   return url.replace(/\.git$/, "").toLowerCase();
 }
 
-function ensureAvailableCommit(client, cwd) {
+function isAncestor(base, commit, cwd) {
+  try {
+    git(["merge-base", "--is-ancestor", base, commit], cwd);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureBaseCommit(client, cwd) {
   try {
     git(["cat-file", "-e", `${client.base_commit}^{commit}`], cwd);
     return;
@@ -43,6 +52,49 @@ function ensureAvailableCommit(client, cwd) {
   throw new Error(
     `${client.id}: unable to fetch base commit ${client.base_commit} from origin/upstream`,
   );
+}
+
+function verifyBaseAncestry(client, cwd) {
+  if (isAncestor(client.base_commit, client.commit, cwd)) {
+    return;
+  }
+
+  if (git(["rev-parse", "--is-shallow-repository"], cwd) !== "true") {
+    throw new Error("not an ancestor");
+  }
+
+  ensureBaseCommit(client, cwd);
+  if (isAncestor(client.base_commit, client.commit, cwd)) {
+    return;
+  }
+
+  // Connect the shallow boundary with a small amount of history before
+  // falling back to unshallowing the repository.
+  for (const depth of [50, 500]) {
+    for (const remote of ["origin", "upstream"]) {
+      try {
+        git(["fetch", "--no-tags", `--depth=${depth}`, remote, client.commit], cwd);
+        if (isAncestor(client.base_commit, client.commit, cwd)) {
+          return;
+        }
+      } catch {
+        // Try the next remote/depth.
+      }
+    }
+  }
+
+  for (const remote of ["origin", "upstream"]) {
+    try {
+      git(["fetch", "--no-tags", "--unshallow", remote], cwd);
+      if (isAncestor(client.base_commit, client.commit, cwd)) {
+        return;
+      }
+    } catch {
+      // Try the next remote.
+    }
+  }
+
+  throw new Error("not an ancestor");
 }
 
 let failures = 0;
@@ -70,13 +122,10 @@ for (const client of pins.clients) {
   if (client.base_commit) {
     const cwd = resolve(root, client.path);
     try {
-      ensureAvailableCommit(client, cwd);
-      git(["merge-base", "--is-ancestor", client.base_commit, client.commit], cwd);
+      verifyBaseAncestry(client, cwd);
     } catch (error) {
       console.error(
-        error instanceof Error && error.message.startsWith(client.id)
-          ? error.message
-          : `${client.id}: pinned commit ${client.commit} does not descend from base ${client.base_commit}`,
+        `${client.id}: pinned commit ${client.commit} does not descend from base ${client.base_commit}`,
       );
       failures += 1;
     }
