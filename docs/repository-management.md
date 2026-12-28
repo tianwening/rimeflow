@@ -15,11 +15,13 @@
 
 | 客户端 | 子模块路径 | 上游发布 | 固定 commit | 内置 librime |
 | --- | --- | --- | --- | --- |
-| Weasel | `clients/windows` | `0.18.0` | `4a21139c6cbd7157da36e404369e9ab596b931e6` | `1.13.1` |
-| Squirrel | `clients/macos` | `1.1.2` | `876adebaf2f612951dcdca8a591de65401222b9a` | `1.16.0` |
-| Trime | `clients/android` | `v3.3.13` | `b5cad1a49095a3652e9188982de400ca3a653f37` | `1.17.0-73-g56737cd2` |
+| Weasel | `clients/windows` | `0.18.0` | `f5941e0c582857d6058f22af2418eb293f827d47` | `1.19.0` |
+| Squirrel | `clients/macos` | `1.1.2` | `4ff28380fc82a7ca919fdc569ef40162a35297f8` | `1.19.0` |
+| Trime | `clients/android` | `v3.3.13` | `1232fe14606c39e39c53f315835709ff450de076` | `1.19.0` |
 
 机器可读版本记录位于 `.github/upstream-pins.json`，由 `scripts/verify-pins.mjs` 校验。
+每个引脚同时保留 `base_commit`（上游稳定 tag）与 `commit`（Fork 适配 commit），并校验
+三端 librime gitlink 是否等于统一的 `librime_commit`。
 
 ## 3. Remote 约定
 

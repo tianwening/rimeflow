@@ -7,15 +7,17 @@
 ## 0. 结论摘要
 
 Phase 0 的主仓库骨架、三个独立上游 Fork、递归 Submodule、Rust 公共模块、Hono/SQLite 服务端、
-Docker 配置、脚本、GitHub Actions 和项目文档已经建立。固定版本的三端上游原版构建已在
-GitHub Actions 中实际通过，并已对下载产物做静态核验。
+Docker 配置、脚本、GitHub Actions 和项目文档已经建立。三端已统一锁定官方稳定版 librime
+`1.19.0`，并在 GitHub Actions 中完成原版构建与产物静态核验；稳定自签名生成脚本已加入，
+其中 macOS 生成与 `codesign` 路径已在本机实测。
 
 当前仍不能宣称 Phase 0 的全部验收项通过，也不能把构建物称为 RimeFlow 正式版本：
 
 - 尚未做 Windows/macOS/Android 的系统安装、输入法注册、原版共存和真实输入测试。
 - Android 九宫格配置与雾凇拼音 `t9` 兼容性尚未通过；固定 Trime 标签不包含九宫格 preset。
-- 三端 librime 版本不同，跨端 `.userdb.txt` 实际交叉合并尚未验证。
-- 没有 Apple Developer ID、Windows 商业代码签名证书和 Android Release Keystore。
+- 三端已统一 librime 1.19.0，但跨端 `.userdb.txt` 实际交叉合并尚未验证。
+- 没有 Apple Developer ID、Windows 商业代码签名证书和 Android Release Keystore；项目自签名
+  证书尚未创建和接入客户端构建，当前产物仍是未签名/ad-hoc。
 - Phase 0 没有实现设备配对、端到端加密、WebSocket 同步、剪贴板同步或词库同步业务。
 
 因此技术路线可以继续推进，但应先完成第 13 节列出的环境受限验证和 Phase 1 安全设计门禁，
@@ -76,6 +78,11 @@ rimeflow/
 │   ├── configure-remotes.sh
 │   ├── pin-submodule.sh
 │   ├── prepare-upstream-update.sh
+│   ├── signing/
+│   │   ├── README.md
+│   │   ├── generate-android-keystore.sh
+│   │   ├── generate-macos-cert.sh
+│   │   └── generate-windows-cert.ps1
 │   ├── test-public.sh
 │   └── verify-pins.mjs
 ├── docs/
@@ -124,13 +131,14 @@ Submodule 记录 RimeFlow Fork 的固定 commit；Gradle、Cargo、npm 等依赖
 
 | 客户端 | 上游版本 | RimeFlow Fork / 子模块 commit | 内置 librime |
 | --- | --- | --- | --- |
-| Windows / Weasel | `0.18.0` | `4a21139c6cbd7157da36e404369e9ab596b931e6` | `1.13.1`，`1c23358157934bd6e6d6981f0c0164f05393b497` |
-| macOS / Squirrel | `1.1.2` | `876adebaf2f612951dcdca8a591de65401222b9a` | `1.16.0`，`a251145d3aafa33871824a40bbec04c966bd8b56` |
-| Android / Trime | `v3.3.13` | `b5cad1a49095a3652e9188982de400ca3a653f37` | `1.17.0-73-g56737cd2`，`56737cd29a4d393a104a2098ece3697aa2810465` |
+| Windows / Weasel | `0.18.0` | `f5941e0c582857d6058f22af2418eb293f827d47` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
+| macOS / Squirrel | `1.1.2` | `4ff28380fc82a7ca919fdc569ef40162a35297f8` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
+| Android / Trime | `v3.3.13` | `1232fe14606c39e39c53f315835709ff450de076` | `1.19.0`，`49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
 
 `.github/upstream-pins.json` 以机器可读形式记录这些值；`scripts/verify-pins.mjs --remotes` 在
-本地和 CI 中验证子模块 HEAD、主仓库 gitlink 及 remote。`node scripts/check-upstreams.mjs` 已确认
-三个 pin 都是对应上游最新 Release，且 Fork 关系和默认分支正确。
+本地和 CI 中验证子模块 HEAD、主仓库 gitlink、remote、base commit 祖先关系以及三端 librime
+gitlink 是否统一。`node scripts/check-upstreams.mjs` 已确认三个 pin 的客户端基线版本都是对应
+上游最新 Release，且 Fork 关系和默认分支正确。
 
 ## 4. origin 与 upstream 配置
 
@@ -202,28 +210,30 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 
 | 工作流 | 运行记录 | 提交 | 结果 | 产物 |
 | --- | --- | --- | --- | --- |
-| Weasel upstream build | `52226919958` | `a86ddba` | 通过 | `weasel-0.18.0.0.4a21139-installer.exe`，NSIS PE32 |
-| Squirrel upstream build | `52224706090` | `8bca620` | 通过 | `Squirrel-1.1.2.pkg`，x86_64/arm64 通用应用 |
-| Trime upstream build | `52224710544` | `8bca620` | 通过 | 4 个按 ABI 拆分的 Debug APK |
+| Weasel upstream build | `52229807324` | `cf9f6cb` | 通过 | `weasel-0.18.0.1.f5941e0-installer.exe`，NSIS PE32 |
+| Squirrel upstream build | `52231722879` | `a390d08` | 通过 | `Squirrel-1.1.2.pkg`，x86_64/arm64 通用应用 |
+| Trime upstream build | `52230578638` | `2ecc41e` | 通过 | 4 个按 ABI 拆分的 Debug APK |
 
 ### 6.1 静态产物核验
 
-- **Weasel**：`weasel-0.18.0.0.4a21139-installer.exe` 是 12,644,024 bytes 的 PE32 NSIS
+- **Weasel**：`weasel-0.18.0.1.f5941e0-installer.exe` 是 13,151,961 bytes 的 PE32 NSIS
   安装包，SHA-256 为
-  `5f5cba093f78eef746ec43ea211df0e176b78a89357401895bc34de1dca4d60c`；无 Authenticode
-  certificate table（未商业签名）。`52226919958` 的日志确认从 `upstream-pins.json` 读取并下载了
-  librime 1.13.1/`1c23358` 预编译依赖；MSVC 构建 `0 Error(s)`，有 31 条上游警告和 1 条 NSIS
-  `data\*.gram` 警告；语言配置测试脚本通过。初次 run `52224701685` 未固定 librime tag，已改为
-  固定版本并完成该复验。
+  `877410913fb37b50d5f6d4cbdce0d4744528734e54b5a1578d56ca7627ca2daf`；无 Authenticode
+  certificate table（未签名）。`52229807324` 的日志确认从 `upstream-pins.json` 读取并下载了
+  `rime-1.19.0-Windows-msvc-x64/x86` 与 deps 预编译依赖；MSVC 构建 `0 Error(s)`，有 1 条
+  NSIS `data\*.gram` 警告；语言配置测试脚本通过。
 - **Squirrel**：`Squirrel-1.1.2.pkg` 外层无 Developer ID/公证签名；内部应用为
   `x86_64 arm64` 通用 Mach-O，使用 `Sign to Run Locally`（ad-hoc）签名；
   `codesign --verify --deep --strict` 在解包后的磁盘副本上通过，Bundle ID 仍为上游
-  `im.rime.inputmethod.Squirrel`。`xcodebuild` 构建成功；上游工程有重复文件引用和签名
-  二进制不剥离等警告，无编译错误。
-- **Trime**：`make debug` 成功生成 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 四个 APK；
-  每个 APK 都含对应 ABI 的 `librime_jni.so`、`META-INF/CERT.RSA`、APK v2/v3 签名块，以及
+  `im.rime.inputmethod.Squirrel`。PKG 大小为 56,225,406 bytes，SHA-256
+  `b93cbf103fb7f41452f5ea82661e82641e1693f2dd05747c833ae5c6c5a79177`。构建日志确认
+  `librime` 子模块为 1.19.0 且按版本下载 `rime-1.19.0-macOS-universal.tar.bz2`；
+  已包含 OpenCC 1.4 所需的 6 个新字典并移除旧 `JPVariants*.ocd2` 引用。
+- **Trime**：`make debug` 成功生成 `arm64-v8a`（20,341,552 bytes）、`armeabi-v7a`
+  （19,197,512 bytes）、`x86`（20,925,111 bytes）、`x86_64`（20,368,425 bytes）四个 APK；
+  每个 APK 都含对应 ABI 的 `librime_jni.so`、`META-INF/CERT.RSA`、`APK Sig Block 42`，以及
   `assets/shared/trime.yaml` 的 `qwerty` preset；每个 APK 均不含 `t9`/`nine_key` preset。
-  Gradle 成功，但输出提示上游使用了将在 Gradle 10 移除的弃用特性。
+  构建日志确认检出 librime `49c36d6d`，并在加入 Trime 侧调试链接兼容定义后 `BUILD SUCCESSFUL`。
 
 这些是固定上游版本的原版构建验证，尚未替换为 RimeFlow 品牌标识，不能作为正式安装包发布。
 
@@ -288,9 +298,9 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 - librime 已有 `installation_id`/`sync_dir`、`UserDictManager::Backup()/Synchronize()`、
   `.userdb.txt` 快照和 `UserDbMerger`，能够基于 tick/commits/dee 合并而不是覆盖正在使用的
   LevelDB 文件。
-- 静态比较显示 Weasel 1.13.1 与 Squirrel 1.16.0 的 `user_dict_manager.cc`、`user_db.h`、
-  `user_db.cc` 内容一致；Trime 的 1.17.0 分支主要增加 UTF-8 转换和 `std::stod` 异常保护，
-  合并流程未变。但三端实际交叉生成、合并 `.userdb.txt` 尚未运行，需在 Phase 3 验证。
+- 三端已统一到同一 librime `1.19.0` commit，`user_dict_manager.cc`、`user_db.h`、
+  `user_db.cc` 和 `UserDbMerger` 源码完全一致，消除跨版本静态差异；但三端实际交叉生成、
+  合并 `.userdb.txt` 尚未运行，需在 Phase 3 验证。
 - 同步调度必须让 Rime 原生合并成为唯一词库写入者，不直接替换 `.userdb/`；避免与坚果云/
   WebDAV 或其他 Rime 同步器并发写同一个 `sync/`；配置/Lua 采用白名单和结构化三方合并；
   同步后延迟/批量部署，不阻塞输入。
@@ -301,8 +311,14 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 
 - 未购买或创建 Apple Developer ID、Windows 商业代码签名证书、Android Release Keystore；
   未复用上游签名材料或私钥。
+- 已加入项目稳定自签名生成工具（`scripts/signing/`）：默认输出到用户目录，不写入仓库；
+  macOS 脚本已在临时目录/临时 Keychain 中实测，OpenSSL 4.1.1 与系统 LibreSSL 3.3.6 均可
+  生成并被 `codesign` 使用，Authority 稳定为 `RimeFlow Development Signing`；
+  `codesign --verify --strict` 通过，`spctl` 因证书未被系统信任而拒绝（预期）。
+  Windows PowerShell 脚本与 Android `keytool` 脚本已加入，但因当前环境非 Windows/缺少 JDK
+  尚未实测；Squirrel Makefile 仍固定使用 Developer ID 流程，客户端构建尚未接入自签名。
 - CI 产物签名/封装实查：
-  - Weasel：NSIS PE32，Authenticode certificate table 为空，未签名。
+  - Weasel：NSIS PE32，Authenticode certificate table 为空，仍未签名。
   - Squirrel：PKG 无签名；内部 `Squirrel.app` 为 ad-hoc（`Sign to Run Locally`）签名，
     x86_64/arm64 通用，磁盘严格校验通过；没有 Developer ID/公证。
   - Trime：Debug APK 使用 Debug Keystore 签名且具 APK v2/v3 签名块；不是正式发布签名。
@@ -312,6 +328,8 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 - 合规原则：正式发布前 Android Release APK 必须有项目自己的签名；macOS/Windows 若继续用
   无商业签名包，必须明确标记开发验证并记录系统安全提示，不关闭 Gatekeeper/SIP；禁止把
   Keystore、密码或私钥提交仓库。当前签名验证项为未完成，不据此宣称可发布。
+- 自签名边界：自签名证书可提供跨构建稳定的发布者身份，但不能替代 Apple 公证或商业 CA；
+  macOS Gatekeeper 仍提示，Windows SmartScreen 仍可能警告，用户需明确信任证书或允许打开。
 
 ## 11. 开源许可证分析结果
 
@@ -334,16 +352,21 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 ## 12. 已完成的初始化工作
 
 - 创建并关联主仓库及三个官方上游独立 Fork；配置 `origin`/`upstream`。
-- 以 Git Submodule 固定 Weasel 0.18.0、Squirrel 1.1.2、Trime v3.3.13 及递归依赖。
+- 以 Git Submodule 固定 Weasel 0.18.0、Squirrel 1.1.2、Trime v3.3.13 及递归依赖，并在
+  各自独立分支 `rimeflow/librime-1.19.0` 将三端 librime 统一到官方稳定版 `1.19.0`。
 - 初始化 Rust `rimeflow-protocol` 和 `rimeflow-sync-core` 骨架与测试。
 - 初始化 TypeScript/Hono/Node/SQLite/WebSocket 服务端骨架，健康检查、就绪检查、meta 和
   Phase 0 `/ws` 未实现响应；Dockerfile/Compose、非 root/只读根/数据卷约束。
 - 建立 bootstrap、remote 配置、pin 校验、上游检查、上游更新分支、客户端构建、许可证和
   Trime 资源检查脚本。
+- 建立 macOS/Windows/Android 稳定自签名证书/密钥生成脚本与使用文档；macOS 生成及
+  `codesign` 路径完成本地实测。
 - 建立仓库完整性、Rust、服务端、安全审计、上游检查、三端原版构建和标签草稿发布工作流。
 - 建立中文产品/架构/仓库/协议/安全/剪贴板/词库/构建/部署/签名/测试/许可证/路线图文档。
-- 本地完成 Rust、服务端、pin、许可证及服务端进程级冒烟验证；CI 完成三端原版构建并静态
-  检查产物。
+- 补充同步拓扑与数据边界设计：本地优先、用户自托管 VPS/NAS、可选局域网直连/托管实例，
+  明确不上传按键记录与未授权输入内容。
+- 本地完成 Rust、服务端、pin、许可证、macOS 自签名及服务端进程级冒烟验证；CI 完成统一
+  librime 1.19.0 的三端原版构建并静态检查产物。
 
 ## 13. 未完成工作及阻塞原因
 
@@ -356,7 +379,8 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 | 跨端 librime 词库快照实际合并 | 未执行 | 需三种架构/环境及真实 `.userdb.txt` 交叉测试，Phase 3 |
 | Rust/FFI/JNI 客户端实际链接 | 未执行 | Phase 0 仅完成 C ABI 版本接口；Phase 1/2 接入 |
 | 设备配对/E2EE/同步/剪贴板业务 | 未实现 | 本项目按阶段计划，Phase 1 前不提前实现 |
-| Windows/macOS/Android 正式安装与签名 | 未执行 | 无证书/正式 Keystore；不购买，使用开发验证包并记录提示 |
+| Windows/macOS/Android 稳定自签名接入构建 | 部分完成 | macOS 脚本已本地实测；Squirrel/Weasel 构建签名接入、Windows/Android 脚本实测与 CI Secrets 创建未完成 |
+| Windows/macOS/Android 正式安装与商业签名 | 未执行 | 无商业证书/Release Keystore；不购买，使用开发验证包并记录系统提示 |
 | Docker Compose 实际运行和低配 VPS 压测 | 本地未执行 | 本地无 Docker；CI 仅验证 Compose 配置和镜像构建 |
 | 完整 AGPL 正文、SBOM 与第三方 NOTICE | 未完成 | 正式发布前的合规工作；`server/LICENSE` 需补全 |
 | 深色/浅色主题、九宫格体验与 UI 重构 | 未开始 | 按用户要求 Phase 0 不做大规模 UI 改动 |
@@ -366,12 +390,14 @@ plum、snappy 等）继续指向各自官方上游，并由客户端自己的 `.
 
 | 风险 | 影响 | 建议 |
 | --- | --- | --- |
-| 三端 librime 版本不同 | 词库格式/合并行为可能出现差异 | Phase 3 以真实快照做三方交叉合并；必要时在单独分支升级并回归 |
-| Windows CI 上游预编译依赖与 pin 一致性 | 构建产物可能未使用 pin 的 librime | 已改为从 pin 读取 `1.13.1`；后续锁定全部下载依赖并记录校验值 |
+| Weasel 上游未适配 librime 1.19.0 | 当前构建使用官方 1.19.0 预编译 DLL 通过，但运行态 TSF 行为仍需验证；未来上游合并可能冲突 | 保留 Fork 最小改动；在 Windows 实机/VM 验证输入、部署与词库；建立上游升级检查与可回退 pin |
+| Trime 1.19.0 调试链接兼容补丁 | 未来升级 librime 后可能重复定义或失效 | 升级到含 `b15f0138` 的 librime 稳定版时删除 `librime_compat.cc` 并回归；`verify-pins` 固定同一 commit |
+| Windows CI 上游预编译依赖与 pin 一致性 | 构建产物可能未使用 pin 的 librime | 已从 pin 读取 `1.19.0` 并记录下载资产；后续固定校验值并锁定全部下载依赖 |
 | 上游构建依赖网络的非固定资源 | 未来构建可能漂移或失效 | 记录工具/数据版本、缓存依赖，正式发布使用可审计的固定输入 |
 | Android 后台/剪贴板限制与机型差异 | 实时同步和自动写入可能失败 | 以可见输入法生命周期为准，WorkManager 恢复，真机 ROM 矩阵测试 |
 | 九宫格缺少 T9 processor/键盘适配 | 不能把 `rime-ice` 方案直接当九宫格使用 | Phase 2/4 实现/评估兼容 processor，保留全键盘 fallback |
-| 无商业签名导致系统安全提示 | 安装体验和分发受限 | 不绕过安全机制；先完成 Ad-hoc/未签名安装流程记录，再评估证书 |
+| macOS 上游 runner 容量不足 | Squirrel CI 可能排队或被取消 | 重试/调整 runner 标签，记录取消原因；不把 runner 容量问题误判为构建失败 |
+| 自签名不能替代系统信任 | 自签名包仍触发 Gatekeeper/SmartScreen；用户信任步骤不清晰会影响安装 | 自签名仅用于开发/内部/私人分发；提供证书信任与安装说明，不关闭 Gatekeeper/SIP；公开发布再评估商业证书 |
 | 三端产品标识与上游共存 | 覆盖原版输入法或数据目录 | 独立 CLSID/GUID、Bundle/Input Source、applicationId、目录和服务名 |
 | 服务端被入侵/多租户串组 | 泄露剪贴板或词库元数据/密文 | 强制设备认证、组权限、最小元数据、密文离线队列、限流与审计；Phase 1 做越权/重放测试 |
 | 密码学或 FFI 设计错误 | 严重安全漏洞或输入路径卡顿 | 选用成熟审计库，固定测试向量，核心不自行发明算法，FFI 异步隔离 |

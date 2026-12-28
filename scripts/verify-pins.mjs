@@ -24,6 +24,13 @@ function normalizeRemote(url) {
 
 let failures = 0;
 
+function librimeCommit(client) {
+  const cwd = resolve(root, client.path);
+  return git(["rev-parse", `HEAD:${client.librime_path}`], cwd);
+}
+
+const sharedLibrimeCommits = new Set();
+
 for (const client of pins.clients) {
   const actualHead = git(["rev-parse", "HEAD"], resolve(root, client.path));
   if (actualHead !== client.commit) {
@@ -33,6 +40,35 @@ for (const client of pins.clients) {
     failures += 1;
   } else {
     console.log(`${client.id}: HEAD matches ${client.ref} (${client.commit.slice(0, 12)})`);
+  }
+
+  if (client.base_commit) {
+    try {
+      git(
+        ["merge-base", "--is-ancestor", client.base_commit, client.commit],
+        resolve(root, client.path),
+      );
+    } catch {
+      console.error(
+        `${client.id}: pinned commit ${client.commit} does not descend from base ${client.base_commit}`,
+      );
+      failures += 1;
+    }
+  }
+
+  if (client.librime_path && client.librime_commit) {
+    const actualLibrime = librimeCommit(client);
+    if (actualLibrime !== client.librime_commit) {
+      console.error(
+        `${client.id}: librime gitlink ${actualLibrime} does not match ${client.librime_commit}`,
+      );
+      failures += 1;
+    } else {
+      console.log(
+        `${client.id}: librime ${client.librime_version} (${actualLibrime.slice(0, 12)})`,
+      );
+    }
+    sharedLibrimeCommits.add(client.librime_commit);
   }
 
   const stageLine = git(["ls-files", "--stage", "--", client.path]);
@@ -60,6 +96,13 @@ for (const client of pins.clients) {
       failures += 1;
     }
   }
+}
+
+if (sharedLibrimeCommits.size > 1) {
+  console.error(
+    `clients pin different librime commits: ${[...sharedLibrimeCommits].join(", ")}`,
+  );
+  failures += 1;
 }
 
 if (failures > 0) {

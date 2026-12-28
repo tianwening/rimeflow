@@ -83,7 +83,8 @@ build.bat all
 CI 从 `.github/upstream-pins.json` 读取 Weasel pin 对应的 librime 版本，使用官方
 `get-rime.ps1 -use dev -tag <librime_version>` 获取预构建 Rime 依赖，然后执行
 `build.bat data`、`build.bat arm64 installer` 和语言配置测试。固定的 librime 子模块版本另见
-`.github/upstream-pins.json`；跨版本运行时合并仍须在 Phase 3 单独验证。
+`.github/upstream-pins.json`，三端当前统一为官方稳定版 `1.19.0`；跨平台运行时合并仍须在
+Phase 3 单独验证。
 
 本仓库脚本：
 

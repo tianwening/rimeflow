@@ -24,6 +24,8 @@
 # Signing and credentials
 *.jks
 *.keystore
+*.key
+*.cer
 *.p12
 *.pfx
 *.mobileprovision

@@ -35,10 +35,12 @@
 | 验证项 | 命令 | 结果 | 说明 |
 | --- | --- | --- | --- |
 | 仓库与环境基线 | `sh scripts/check-environment.sh` | 通过 | 报告工具版本、GitHub 登录和子模块 pin；同时报告缺少 Xcode |
-| 子模块 pin 与 remote | `node scripts/verify-pins.mjs --remotes` | 通过 | 三个客户端 HEAD、gitlink 和 remote 与 pin 一致 |
+| 子模块 pin 与 remote | `node scripts/verify-pins.mjs --remotes` | 通过 | 三个客户端 HEAD、gitlink、remote、base commit 祖先关系以及统一 librime gitlink 均一致 |
 | 上游版本与 Fork 关系 | `node scripts/check-upstreams.mjs` | 通过 | 三个 pin 均等于对应上游最新 Release，Fork 关系正常 |
 | 上游许可证文件 | `node scripts/check-licenses.mjs` | 通过 | Weasel、Squirrel、Trime、librime、server 和根 LICENSE 均存在 |
 | Trime 键盘资源 | `sh scripts/check-trime-assets.sh` | 通过 | `qwerty` 存在；`t9`/`nine_key` 未包含；运行时未验证 |
+| macOS 稳定自签名生成与签名 | `RIMEFLOW_SIGNING_PASSPHRASE=... scripts/signing/generate-macos-cert.sh` + 临时 Keychain + `codesign` | 通过 | OpenSSL 4.1.1 与系统 LibreSSL 3.3.6 均可生成；导入临时 Keychain 后 `codesign` 签名成功，Authority 稳定为 `RimeFlow Development Signing`；`codesign --verify --strict` 通过，`spctl` 因未受系统信任拒绝（预期） |
+| Windows/Android 自签名脚本 | `bash -n scripts/signing/generate-android-keystore.sh` | 部分验证 | Shell 语法通过；本机无可用 Java Runtime，未运行 `keytool`；Windows PowerShell 脚本未在 Windows 执行，不能标记通过 |
 | Rust 测试 | `cargo test --manifest-path packages/Cargo.toml --workspace` | 通过 | protocol 1 个、sync-core 4 个，共 5 个测试；doc test 0 个 |
 | Rust Clippy | `cargo clippy --manifest-path packages/Cargo.toml --workspace --all-targets -- -D warnings` | 通过 | 无警告 |
 | Rust 格式 | `/opt/homebrew/bin/rustfmt --edition 2021 --check <workspace 源文件>` | 通过 | 本机直接运行 `sh scripts/test-public.sh` 时，`cargo fmt` 因 `stable-aarch64-apple-darwin` 未安装 `rustfmt` 而失败；已直接调用本机 rustfmt，其余 Clippy/test 单独通过；CI 的 `cargo fmt --check` 通过 |
@@ -53,6 +55,7 @@
 - 未在本机运行 Docker Compose 或容器构建（本机无 Docker）。
 - 未在本机执行三个客户端原版构建（缺少 Xcode、Windows/MSVC、Java/Android SDK）。
 - 未执行系统级安装、输入法注册、TSF/InputSource 启用、Gatekeeper/SmartScreen 或真机行为测试。
+- 未在 Windows 或带 JDK 的环境执行自签名生成与客户端签名流程；仅 macOS 自签名生成/`codesign` 已实测。
 
 ## 4. GitHub Actions 结果
 
@@ -60,21 +63,30 @@
 
 | 工作流 | Run ID | 提交 | 结果 | 实际覆盖 |
 | --- | --- | --- | --- | --- |
-| Repository integrity | `52226913793` | `a86ddba` | 通过 | 递归检出、remote 配置、pin、许可证、Trime 资源检查 |
+| Repository integrity | `52231722854` | `a390d08` | 通过 | 递归检出、remote 配置、pin/librime 统一校验、许可证、Trime 资源检查 |
 | Rust public packages | `52224681361` | `8bca620` | 通过 | `cargo fmt --check`、Clippy、5 个测试 |
 | Server | `52224849571` | `d87f7d5` | 通过 | 安装、typecheck、4 个测试、构建、`docker compose config -q`、Docker 镜像构建 |
 | Dependency and security checks | `52224719363` | `8bca620` | 通过 | `cargo audit` 与 Node production audit；PR 专用的 dependency review 在手动触发时跳过 |
 | Upstream release check | `52224715386` | `8bca620` | 通过 | 对比上游最新 Release 与 Fork 关系 |
-| Weasel upstream build | `52226919958` | `a86ddba` | 通过 | Boost、WinSparkle、按 pin 获取 librime 1.13.1（`1c23358`）、Rime data、ARM64/X64/Win32 构建、NSIS、语言配置测试 |
-| Squirrel upstream build | `52224706090` | `8bca620` | 通过 | 下载固定 librime/plum 数据、Xcode 通用构建、未公证 PKG、artifact 上传 |
-| Trime upstream build | `52224710544` | `8bca620` | 通过 | Temurin 25、Android SDK/NDK、四个 ABI 的 `make debug`、4 个 debug APK |
+| Weasel upstream build | `52229807324` | `cf9f6cb` | 通过 | Boost、WinSparkle、按 pin 下载 librime `1.19.0` 预编译库、Rime data、ARM64/X64/Win32 构建、NSIS、语言配置测试 |
+| Squirrel upstream build | `52231722879` | `a390d08` | 通过 | 下载 librime `1.19.0` 与 OpenCC 1.4 数据、Xcode 通用构建、未公证 PKG、artifact 上传 |
+| Trime upstream build | `52230578638` | `2ecc41e` | 通过 | Temurin 25、Android SDK/NDK、librime `1.19.0` + 调试链接兼容、四个 ABI 的 `make debug`、4 个 debug APK |
 
 说明：
 
-- Weasel 最终复验在 `a86ddba` 上执行，使用 `upstream-pins.json` 中的 librime 1.13.1；
-  Squirrel 与 Trime 在 `8bca620` 上执行。后续提交没有改变这些客户端 gitlink。
-- 初次 Weasel run `52224701685` 也构建成功，但其 `get-rime.ps1 -use dev` 未指定 librime tag；
-  为避免上游 “latest” 漂移，工作流已改为从 pin 读取版本，并以 `52226919958` 重新验证。
+- 三端统一到官方 librime `1.19.0`（commit `49c36d6d1b637962900ac0be4e9fc78b5c09ef33`）：
+  Weasel Fork `f5941e0` 运行于 `cf9f6cb`，Squirrel Fork `4ff2838` 运行于 `a390d08`，
+  Trime Fork `1232fe1` 运行于 `2ecc41e`。后续主仓库提交只改文档/脚本时，客户端 gitlink 不变。
+- Trime 首次 1.19.0 构建 `52229815961` 在链接阶段失败：`Code::kIndexCodeMaxLength` 在
+  librime 1.19.0 头文件中为 `static const` 且缺少类外定义，Debug 构建 ODR-use 时未解析。
+  为保持三端精确锁定 1.19.0，未修改 librime 源码，而是在 Trime Fork 的
+  `app/src/main/jni/librime_compat.cc` 提供缺失定义并由 `Rime.cmake` 编入 `rime-static`；
+  复验 run `52230578638` 通过。上游在 1.19.0 之后已用 `b15f0138` 改为 `constexpr`。
+- Squirrel 首次 1.19.0 构建 `52229811596` 因 OpenCC 1.4 删除 `JPVariants*.ocd2` 而失败；
+  Fork 移植了上游 `822ed90`（同步 OpenCC 1.4 字典列表）后重新触发 `52231722879`。该 run
+  第一次被 macOS runner 容量不足取消（非代码错误），重排队后构建通过。
+- 历史基线 run `52226919958`（Weasel + librime 1.13.1）、`52224706090`（Squirrel +
+  1.16.0）、`52224710544`（Trime + 1.17.0）已被上述统一 1.19.0 的运行取代。
 - 早先的 Server run `52224681286` 因容器内 pnpm 版本漂移失败；`d87f7d5` 已固定
   `packageManager`/Corepack 版本并复制 `pnpm-workspace.yaml`，新的 run `52224849571` 已通过。
 
@@ -84,9 +96,9 @@
 
 | 产物 | 核验结果 |
 | --- | --- |
-| `rimeflow-weasel-unsigned` | NSIS PE32 安装包；大小 12,644,024 bytes；SHA-256 `5f5cba093f78eef746ec43ea211df0e176b78a89357401895bc34de1dca4d60c`；构建日志确认使用 librime 1.13.1（`1c23358`）；PE Authenticode certificate table 为空，未商业签名 |
-| `rimeflow-squirrel-unsigned` | `Squirrel-1.1.2.pkg`，大小 56,402,438 bytes；SHA-256 `615044596d67f803a5c5b787b448a601f081373c0a6fa8d2ac16e7d8b8a09e7f`；外层 PKG `no signature`；内含 x86_64/arm64 通用 `Squirrel.app`，采用 `Sign to Run Locally` ad-hoc 签名，`codesign --verify --deep --strict` 在磁盘上通过；Bundle ID 仍为 `im.rime.inputmethod.Squirrel` |
-| `rimeflow-trime-debug` | 4 个按 ABI 拆分的 debug APK（arm64-v8a、armeabi-v7a、x86、x86_64）；artifact 大小 76,125,840 bytes；每个 APK 均含对应 `lib/<abi>/librime_jni.so`、`META-INF/CERT.RSA`、APK v2/v3 signing magic，以及 `assets/shared/trime.yaml` 中的 `qwerty` preset；均不含 `t9`/`nine_key` preset |
+| `rimeflow-weasel-unsigned` | `weasel-0.18.0.1.f5941e0-installer.exe`，NSIS PE32 安装包；大小 13,151,961 bytes；SHA-256 `877410913fb37b50d5f6d4cbdce0d4744528734e54b5a1578d56ca7627ca2daf`；日志确认下载并链接 `rime-1.19.0-Windows-msvc-x64/x86` 与 deps，MSVC `0 Error(s)`，语言配置测试通过；PE Authenticode certificate table 为空，未签名 |
+| `rimeflow-squirrel-unsigned` | `Squirrel-1.1.2.pkg`，大小 56,225,406 bytes；SHA-256 `b93cbf103fb7f41452f5ea82661e82641e1693f2dd05747c833ae5c6c5a79177`；外层 PKG `no signature`；内含 x86_64/arm64 通用 `Squirrel.app`，仍为 ad-hoc 签名，`codesign --verify --deep --strict` 在磁盘上通过；Bundle ID 仍为 `im.rime.inputmethod.Squirrel`；已包含 OpenCC 1.4 所需 6 个新字典并移除旧 `JPVariants*.ocd2` |
+| `rimeflow-trime-debug` | 4 个按 ABI 拆分的 debug APK：arm64-v8a 20,341,552 bytes（SHA-256 `ea230866d8d8e3ea31a9a528bd210cddce82808f0a67f5cc3568ab6b2e4e1511`）、armeabi-v7a 19,197,512 bytes（`f1d97dfa3bdd57aa7e59b8fcf7e267d5eefb6700a279238b2da8d944fbf48af5`）、x86 20,925,111 bytes（`29ad3d246826b507acb42c1e0a3a5fb12ddb3508be950f5ff16db3fca0d5e4f9`）、x86_64 20,368,425 bytes（`88a5c1e5204f7e86ecb12827761cb33344e2bf5518d3a414469fc06d5d46105c`）；每个 APK 均含对应 `lib/<abi>/librime_jni.so`、`META-INF/CERT.RSA`、`APK Sig Block 42` 以及 `assets/shared/trime.yaml` 的 `qwerty` preset；均不含 `t9`/`nine_key` preset |
 
 ## 6. 未执行或受环境阻塞的验证
 
@@ -99,7 +111,8 @@
 | Rust FFI/JNI 在客户端中的实际链接 | 未执行 | Phase 0 仅提供 C ABI 版本接口和单元测试，尚未接入客户端构建 |
 | 跨 Windows/macOS/Android 的 Rime 词库交叉合并 | 未执行 | 需要三个环境分别生成 `.userdb.txt` 并验证合并，列入 Phase 3 |
 | 设备配对、E2EE、WebSocket、剪贴板同步 | 未实现 | Phase 0 服务端明确返回未实现错误；Phase 1 实现后测试 |
-| 商业签名及正式渠道安装 | 未执行 | 无证书/正式 Keystore；Phase 1 前保持开发验证包 |
+| 稳定自签名接入客户端构建 | 部分完成 | macOS 证书生成、临时 Keychain、`codesign` 已本地实测；Squirrel Makefile 仍只支持 Developer ID/notary 流程，Windows/Android 脚本未在目标平台实测；CI 签名 Secrets 尚未创建 |
+| 商业签名及正式渠道安装 | 未执行 | 无商业证书/Release Keystore；Phase 1 前保持开发验证包 |
 | Docker/Compose 实际运行与 1C1G 压测 | 本地未执行，CI 构建通过 | 本机无 Docker；部署环境和压测需单独验证 |
 
 ## 7. 复现命令
@@ -136,6 +149,7 @@ gh workflow run security.yml --repo tianwening/rimeflow --ref main
 
 ## 8. Phase 0 验证结论
 
-固定上游版本的三端原版构建已经在 CI 上实际完成，公共 Rust 模块、服务端骨架、仓库完整性和依赖
-安全检查也通过。该结论只说明当前构建链路可行，不代表输入法安装、输入体验、跨端同步、词库
-合并或正式签名已经验证；这些项目必须进入 Phase 1 及后续阶段的验收门禁。
+统一使用官方 librime `1.19.0` 的三端原版构建已经在 CI 上实际完成，公共 Rust 模块、服务端
+骨架、仓库完整性和依赖安全检查也通过；稳定自签名脚本已加入且 macOS 生成/签名路径已实测。
+该结论只说明当前构建链路可行，不代表输入法安装、输入体验、跨端同步、词库合并或正式签名
+已经验证；这些项目必须进入 Phase 1 及后续阶段的验收门禁。

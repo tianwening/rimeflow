@@ -34,21 +34,16 @@
 
 | 客户端 | librime | commit |
 | --- | --- | --- |
-| Weasel 0.18.0 | 1.13.1 | `1c23358157934bd6e6d6981f0c0164f05393b497` |
-| Squirrel 1.1.2 | 1.16.0 | `a251145d3aafa33871824a40bbec04c966bd8b56` |
-| Trime 3.3.13 | 1.17.0-73-g56737cd2 | `56737cd29a4d393a104a2098ece3697aa2810465` |
+| Weasel 0.18.0（Fork） | 1.19.0 | `49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
+| Squirrel 1.1.2（Fork） | 1.19.0 | `49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
+| Trime 3.3.13（Fork） | 1.19.0 | `49c36d6d1b637962900ac0be4e9fc78b5c09ef33` |
 
 静态比较结果：
 
-- Weasel 1.13.1 与 Squirrel 1.16.0 的
-  `src/rime/lever/user_dict_manager.cc`、`src/rime/dict/user_db.h`、
-  `src/rime/dict/user_db.cc` 文件内容一致（SHA-256 相同）。
-- Trime 的 1.17.0 分支在 `user_dict_manager.cc` 主要把文件名转换由 `u8string()` 改为
-  `to_utf8_string()`；合并流程未变。
-- Trime 的 `user_db.cc` 增加了 `std::stod` 越界异常处理，并同样改用 `to_utf8_string()`；
-  `UserDbValue` 字段含义未变。
-- 1.13.1/1.16.0 的用户词典快照和 `UserDbMerger` 合并算法保持一致；Trime 的 1.17.0 与
-  前代兼容，但没有做三端真实交叉运行验证。
+- 三端现在使用同一 librime 1.19.0 精确 commit，`user_dict_manager.cc`、`user_db.h`、
+  `user_db.cc` 及 `UserDbMerger` 合并算法源码完全一致，不再存在跨版本静态差异。
+- 相关格式版本和合并行为仍需通过三端真实快照交叉测试验证，尤其是移动端输入方案与桌面
+  方案对同一词典名的 tick/commits 处理。
 
 因此，结构兼容性证据较强，**尚未通过**的项是：
 

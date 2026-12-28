@@ -15,9 +15,14 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 当前处于 **Phase 0：项目初始化及技术验证**。
 
 - 已创建主仓库与三个独立 Fork，并通过 Git Submodule 固定上游发布版本。
+- 三端已统一锁定官方 librime `1.19.0`（commit `49c36d6d1b63...`），并在统一版本上完成
+  Weasel、Squirrel、Trime 原版构建验证。
 - 已初始化 `rimeflow-protocol`、`rimeflow-sync-core` 和 Hono 服务端骨架。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
-- CI 已实际通过 Weasel、Squirrel、Trime 三个固定版本的原版构建和产物上传。
+- 已提供 macOS/Windows/Android 稳定自签名身份生成脚本；macOS 生成与 `codesign` 已实测，
+  客户端构建签名接入尚未完成（当前产物仍为未签名/ad-hoc）。
+- 同步采用本地优先、自托管盲中继设计：跨互联网实时同步可使用用户自己的 VPS、NAS 或家庭
+  服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
 - **尚未实现**设备配对、加密、WebSocket 同步、剪贴板同步或词库同步业务。
 - 三端安装包目前用于验证上游原版构建；在产品标识迁移、签名和集成验证完成前，不得把
   Phase 0 构建物作为可用的 RimeFlow 正式版本发布。
@@ -107,13 +112,21 @@ The project is currently in **Phase 0: initialization and technical validation**
 
 - The main repository and three upstream forks are created; client revisions are pinned
   as Git submodules.
+- All three clients are pinned to the same official stable librime `1.19.0` release, and
+  upstream client builds pass in CI on that unified version.
 - Rust protocol/sync-core skeletons and a Hono/SQLite server skeleton exist.
 - Docker Compose, repository scripts, and GitHub Actions workflows are present.
+- Stable self-signed identity generation scripts exist for macOS, Windows, and Android;
+  macOS generation and `codesign` were verified locally, while signing is not yet wired
+  into client builds.
+- Sync is designed local-first with a self-hosted blind relay (VPS, NAS, or home server);
+  an official central cloud and raw keystroke upload are not required.
 - Pairing, encryption, clipboard sync, and dictionary sync are **not implemented yet**.
 - Phase 0 build artifacts are validation outputs, not production releases.
 
 The project intentionally preserves the upstream input engines and native input-method
-integration. librime is not forked or modified unless a validated blocker requires it.
+integration. librime is not forked or modified; the unified 1.19.0 pin uses small
+client-side build compatibility shims where needed.
 
 See the Chinese documentation under [`docs/`](docs) for architecture, security, build,
 deployment, licensing, and the detailed roadmap.
