@@ -12,6 +12,7 @@
       "ref": "0.18.0",
       "base_commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
       "commit": "f5941e0c582857d6058f22af2418eb293f827d47",
+      "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     },
@@ -25,6 +26,7 @@
       "ref": "1.1.2",
       "base_commit": "876adebaf2f612951dcdca8a591de65401222b9a",
       "commit": "040d1b66bea0bf95489ed2a300bac7fadd54e2c9",
+      "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     },
@@ -37,7 +39,8 @@
       "upstream_url": "https://github.com/osfans/trime.git",
       "ref": "v3.3.13",
       "base_commit": "b5cad1a49095a3652e9188982de400ca3a653f37",
-      "commit": "0dfa570384df940e96ba24fb02dc08864aeac293",
+      "commit": "1232fe14606c39e39c53f315835709ff450de076",
+      "librime_path": "app/src/main/jni/librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     }
