@@ -128,3 +128,24 @@
 - Android 待办：全 ABI 构建修复、Keystore 存储加固、九宫格/全键盘真机回归、断网/重连/撤销复测、
   键盘工具栏中的剪贴板来源展示、二维码扫描、Release Keystore 签名。
 - Phase 3：Rime 用户词库/词频/配置同步（原生 sync 机制、雾凇拼音与九宫格兼容性、冲突合并）。
+
+## 6. 后续更新：Android 同步状态机统一到 Rust 核心（2026-12-29）
+
+上述报告中的 `RimeFlowApi.kt` 与 Kotlin 版 `RimeFlowSyncManager` 状态机已移除，Android
+改为通过 JNI 直接驱动与 macOS / Windows 相同的 `RimeFlowClient`（`rimeflow_client_*`）：
+
+- `packages/sync-core/src/jni_bridge.rs`：新增 36 个 `client*` JNI 方法（与 C ABI 一一对应），
+  重编 `librimeflow_sync_core.so`（arm64-v8a，43 个导出符号）。
+- Android：新增 `RimeFlowCore.kt`（句柄、同步调用、状态快照持久化）与 `RimeFlowHttp.kt`
+  （执行核心返回的 `HttpRequest`）；`RimeFlowSyncManager.kt` 仅保留 OkHttp WebSocket/HTTP
+  传输、剪贴板与历史写入、状态文案；`RimeFlowPairing.kt` 只执行核心构建的配对请求；
+  `RimeFlowStore.kt` 新增 `client_state_json` 快照并兼容折叠旧版分散字段；删除 `RimeFlowApi.kt`。
+- 模拟器实测（Android 15 API 35 / `emulator-5554`，`/tmp/rimeflow-dev-data` 服务端 +
+  Rust CLI 对端）：新配对流程成功（`prepareRegister`/`prepareJoinInvite`/`applyJoin`/
+  `applyJoinStatus`/`refreshPeers`）；WebSocket 连接、双向剪贴板同步（游标 1、2、3、4、5）、
+  自动写入系统剪贴板与回环抑制、断线检测（`连接断开，重试中…`）与重连恢复（`已连接`）、
+  设备撤销（`设备未授权，请重新配对`）均通过；重装后从 `client_state_json` 恢复状态、以及
+  删除 `client_state_json` 仅保留旧字段的迁移路径均验证通过。
+- 构建与检查：`cargo clippy -p rimeflow-sync-core -- -D warnings`、`cargo test -p rimeflow-sync-core`
+  （24 passed）、`cargo fmt --check`、`spotlessCheck`、`:app:testDebugUnitTest`、
+  `:app:assembleDebug -Pandroid.injected.build.abi=arm64-v8a` 全部通过。

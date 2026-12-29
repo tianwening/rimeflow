@@ -150,6 +150,20 @@
 - 已实现并验证：服务端配对/设备/加密信封/离线队列/ACK/撤销；Rust 公共核心加密与签名；
   Android（Trime Fork）配对界面、WebSocket 同步、历史入库、自动写入开关，并在 Android 15
   模拟器与 Rust CLI 对端完成双向剪贴板同步验证。详见 [phase-1-2-report.md](phase-1-2-report.md)。
+- 已实现并验证（2026-12-29 架构统一）：Android 不再保留独立的 Kotlin 同步状态机。
+  `RimeFlowSyncManager` / `RimeFlowPairing` 只做 OkHttp 传输、Android 剪贴板与历史写入、
+  SharedPreferences 快照持久化和状态文案；状态机、游标/ACK、去重、回环抑制、重连退避、
+  配对签名与加解密全部由 Rust `SyncClient` 通过 JNI 驱动，与 macOS / Windows 使用同一套
+  `rimeflow_client_*` 行为。旧版分散的 `server_url/token/identity/peers/cursor` 等
+  SharedPreferences 字段会在首次启动时折叠成 `client_state_json`，升级后保持已配对状态。
 - 未完成：macOS Squirrel 与 Windows Weasel 客户端接入；二维码扫描；来源设备在
   Trime 剪贴板面板中的 UI 展示；敏感内容过滤与细化冲突策略。协议细节见
   [sync-protocol.md](sync-protocol.md)。
+
+### 统一核心边界
+
+| 层 | 负责 |
+| --- | --- |
+| Rust `rimeflow-sync-core` | `ClientState`、WebSocket 帧解析与 `WsAction`、游标与 ACK、消息去重、回环抑制、重连退避、撤销停机、配对邀请/加入/确认签名、群组密钥封装、HTTP 请求构造 |
+| Android Kotlin 适配层 | OkHttp 执行 `HttpRequest` / WebSocket 收发、`ClipboardHelper.insertRemote` 与系统剪贴板写入、SharedPreferences 持久化与旧字段迁移、状态文案与设置界面 |
+| C ABI / JNI | 固定 JSON 信封（`{"ok":true,...}` / `{"ok":false,"error":"<code>"}`），Android JNI 与 `rimeflow_client_*` 一一对应 |
