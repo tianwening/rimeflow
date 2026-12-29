@@ -230,6 +230,13 @@ RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。�
   内嵌公钥与私钥推导公钥一致；`appcast.xml` 的 EdDSA 签名已由 `sign_update --verify` 与
   CryptoKit 双重验证，`install-macos.sh --pkg ... --dry-run` 校验 SHA-256 通过。实际从
   GitHub Release 下载安装以及 Sparkle 跨版本应用内升级仍需在发布正式 Release 后实测。
+- **云端构建记录**：`client-squirrel.yml` run `52445097912`（`macos-15-intel`，
+  `rimeflow_build=true`、`require_signing=true`）全部通过；CI 制品
+  `RimeFlow-1.1.2.pkg` 54,795,609 bytes、SHA-256
+  `70d7e1389fbd12939a953496892538944f9e8f86c728f680d3b08dc94ffca4d5`，Appcast 签名
+  再次验证通过。标签 `v1.1.2` 的 `release-draft.yml` run `52446917478` 三端构建成功并生成
+  `RimeFlow v1.1.2 developer draft`（草稿/预发布），含 macOS、Windows、Android 资产；
+  尚未发布为正式 Release，未进行公网更新实测。
 
 ## 4. Windows
 
