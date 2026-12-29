@@ -45,8 +45,11 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   Keychain 持久化 `ClientState`，`URLSession`/`URLSessionWebSocketTask` 负责 HTTP、重连、
   pending 拉取与 ACK，`NSPasteboard.changeCount` 低频轮询和加解密均在独立工作队列执行，
   不进入 IMK 输入线程；子菜单提供添加设备（二维码/配对链接与公钥核对）、设备列表与撤销、
-  剪贴板历史、自动写入开关（默认关闭）和状态/重连入口。完整 Xcode 应用打包与真机 IMK
-  回归本机受工具链限制尚未完成，需在具备完整 Xcode 的环境复验。
+  剪贴板历史、自动写入开关（默认关闭）和状态/重连入口。已使用 Xcode 27.3 通过
+  `RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64"` 干净 Release 构建（修复脚本沙盒 `outputPaths`
+  后构建成功），`verify-macos-app.sh`、签名/entitlements、内嵌 universal
+  `librimeflow_sync_core.dylib` 与 `--help` 启动冒烟均通过；该产物为 ad-hoc 验证构建，
+  真实安装后的 IMK 输入/候选延迟回归与固定自签名 PKG 回归仍待验证。
 - Windows 侧已准备同步服务草稿文件（WinHTTP/WebSocket、DPAPI、剪贴板监听与托盘入口设想），
   但尚未接入 `WeaselServer` 工程与托盘菜单、未编译验证；Windows 主机当前离线，P0-B 顺延到
   下次开机后继续实施与联测。
@@ -202,8 +205,11 @@ foundation validation is complete).
   pending fetch and ACK, and `NSPasteboard.changeCount` polling/decryption on a dedicated
   worker queue off the IMK input thread. The submenu covers pairing (QR/link with public-key
   approval), device list/revocation, clipboard history, default-off auto-write, and
-  status/reconnect. Full Xcode app packaging and live IMK regression remain unverified on
-  this machine due to the unavailable full Xcode toolchain.
+  status/reconnect. A clean Xcode 27.3 `RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64"` Release build
+  now passes after declaring the script sandbox output path; `verify-macos-app.sh`,
+  signing/entitlements, the embedded universal `librimeflow_sync_core.dylib`, and a `--help`
+  launch smoke test pass. The output is an ad-hoc validation build; installed-app IMK
+  input/candidate latency regression and fixed-signed PKG regression remain unverified.
 - Windows contains draft sync service files (WinHTTP/WebSocket, DPAPI, clipboard listener,
   tray integration design) that are not yet wired into `WeaselServer`, compiled, or tested;
   the Windows host is offline and P0-B resumes on next boot.

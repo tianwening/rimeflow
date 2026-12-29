@@ -159,9 +159,18 @@
     所有网络/加解密/剪贴板轮询在专用工作队列执行，不进入 IMK 输入线程。
   - 子菜单包含添加设备（二维码/配对链接与公钥核对）、设备列表/撤销、剪贴板历史、
     自动写入开关和状态/重连。
-  - **尚未验证**：本机缺少完整 Xcode（仅 CommandLineTools），未完成 `xcodebuild` 应用打包、
-    安装后真机 IMK 输入延迟回归与 `verify-macos-app.sh`；已完成的 Swift 类型检查与本地联调
-    结果见阶段汇报，不得视为真机验收通过。
+  - **已实测（Xcode 27.3，2026-12-29 补录）**：`scripts/verify-macos-ffi.sh` 通过（universal
+    `librimeflow_sync_core.a/.dylib` 与 arm64 Swift FFI 动态/静态探针）；首次完整
+    Release 构建暴露 `Copy RimeFlow sync core` 未声明脚本输出导致 Xcode 脚本沙盒拒绝写入，
+    已在 `Squirrel.xcodeproj` 补 `outputPaths` 并改为仅在 `Frameworks` 目录缺失时创建；
+    随后 `xcodebuild clean` + `make release RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64"` 干净构建通过；
+    `scripts/verify-macos-app.sh`、`codesign --verify --deep --strict`、`lipo -archs`、
+    `Frameworks/librimeflow_sync_core.dylib`（x86_64+arm64、已随 app 签名）及
+    `RimeFlow --help` 冒烟全部通过（ad-hoc 验证构建，已启用 `network.client` 与
+    `disable-library-validation` entitlements）。增量构建目录残留旧 `Rime.icns` 会触发校验失败，
+    已通过干净构建规避（仅针对 `clients/macos/build` 派生数据执行 `xcodebuild clean`）。
+  - **尚未验证**：将本产物实际安装到输入法目录后的 IMK 输入/候选延迟回归、真实 Keychain
+    权限与升级继承、固定自签名 PKG 重打包回归（本轮未改动系统已安装应用，未执行真实签名）。
 - Windows（P0-B，**未完成，顺延**）：已生成同步服务草稿（WinHTTP/WebSocket、DPAPI 存储、
   `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监听、托盘入口设计），但**尚未接入
   `WeaselServer`/托盘菜单/工程文件，未编译、未联测**。Windows 主机当前关机离线，
