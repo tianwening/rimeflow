@@ -1,7 +1,7 @@
 # RimeFlow 品牌图标
 
 2026-12-29 定稿。图标以甲骨文「文」为意象，使用现代毛笔书写的粗细顿挫重绘，
-与 SayMint、FlickDash 的极简圆角图标语言保持一致。
+与 SayMint、Flickdash、Sonivela 采用统一的 A1 家族色板（浅底 `#FFFFFF → #ECECEF` / 浅字 `#242428 → #0A0A0C` / 10% 黑边；深底 `#2E2F34 → #1A1B1F` / 深字 `#FFFFFF → #DFDFE4` / 顶部 24%→4% 微光细边；macOS 26+ 分层底板 `#FFFFFF` / `#24252A`）。
 
 - `rimeflow-icon-light.svg`：浅色模式 1024×1024 母版
 - `rimeflow-icon-dark.svg`：深色模式 1024×1024 母版
