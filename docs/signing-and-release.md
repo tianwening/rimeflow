@@ -156,7 +156,10 @@ Android 构建签名接入待完成：
   RimeFlow 集成时需重新审查最小权限，不要直接扩大 entitlement。
 - 目标部署版本为 macOS 13.0，Makefile 已默认传入该值，使 Squirrel 与 Sparkle 构建工具
   在 Xcode 27 下使用受支持的部署目标；CI 与本地均验证 arm64/x86_64 通用产物，实际 Intel
-  运行态仍需人工测试；Apple Silicon 系统安装已完成，输入源启用需注销/重新登录后验证。
+  运行态仍需人工测试；Apple Silicon 已安装品牌图标签名包，并在内建屏 TextEdit 中完成
+  RimeFlow 与官方 Squirrel 的 `nihao`→`你好`。安装收尾首次使用需手动注册输入源并拉起
+  应用；干净注销/重新登录后输入源仍启用、系统设置可见，首次真实按键时系统按需拉起并
+  输入通过。全新安装后的首次自动注册仍待验证。
 
 ### 3.2 安装与系统安全
 
@@ -170,13 +173,13 @@ Android 构建签名接入待完成：
   配置 GitHub Secrets 后由 CI 验证签名包，不能把未签名的 PR 产物当作发布包。
 - 若系统对输入法作为系统组件提出签名/权限限制，Phase 0/1 验证结果决定是否必须调整签名策略，
   不得通过复用官方开发者私钥规避。
-- 2026-12-28 已通过独立 `RimeFlow-1.1.2.pkg` 将 `RimeFlow.app` 安装到
+- 2026-12-28 当时已通过独立 `RimeFlow-1.1.2.pkg` 将 `RimeFlow.app` 安装到
   `/Library/Input Methods/RimeFlow.app`，系统回执包 ID 为
   `io.github.tianwening.rimeflow.inputmethod`；安装后应用 CDHash 为
   `c2bb165a28ba9ce86b7677ec2d18885ba247e4e3`，固定 leaf DR 和严格 codesign 校验均通过，
-  官方 `/Library/Input Methods/Squirrel.app` 仍保留。TIS 列表尚未出现 RimeFlow，原因是 SIP
-  不允许从脚本强制重启输入源服务，**输入源启用与真实输入需用户注销并重新登录后验证**；
-  当前不能标记为已通过。
+  官方 `/Library/Input Methods/Squirrel.app` 仍保留。当时 TIS 列表尚未出现 RimeFlow，
+  原因是 SIP 不允许从脚本强制重启输入源服务，输入源启用与真实输入当时记录为待验证；
+  该状态已在后续修复与复测中解除，见下条。
 - **2026-12-29 修复与复测通过**：原 Bundle ID `io.github.tianwening.rimeflow.inputmethod`
   缺少 `.inputmethod.` 中间段，已被修正为 `io.github.tianwening.inputmethod.RimeFlow`
   （`RimeFlow-1.1.2.pkg` 56,359,614 bytes，SHA-256
@@ -184,6 +187,23 @@ Android 构建签名接入待完成：
   `83bfbfcebd37b3c948effaa3edf3444e598acbe5`）；以 `root` 调用 `TISRegisterInputSource`
   刷新系统级缓存后，在保持 `flags=0x0(none)` 固定自签名、未公证的前提下，已在 MacBook
   内建屏 TextEdit 中与官方 `Squirrel.app` 共存通过 `nihao` → `你好` 实测。
+- 2026-12-29 随后完成干净注销/重登：未手动注册或启动 RimeFlow，TIS 与系统设置仍列出
+  `RimeFlow.Hans`/「流韵输入法（简体）」，与官方鼠须管、ABC 共存；切到 RimeFlow 后
+  首次真实按键时系统按需拉起进程，`nihao` →「你好」提交严格正确；官方 Squirrel 同轮
+  输入同样通过。`~/Library/RimeFlow` 的 YAML/`sync/` 数据哈希未变，仅用户词库
+  LevelDB 正常落盘轮转。安装收尾后首次使用仍需一次注册/拉起，不能视为全新安装已全自动。
+- 2026-12-29 安装/卸载硬化：`PackageInfo` 移除 `postinstall-action="logout"`；
+  `postinstall` 改为重试注册/启用、升级时不抢占当前输入法、全新安装才选中，并在失败时
+  返回非零；`InputSource.swift`/`Main.swift` 每次刷新 TIS 查询并以退出码返回注册/启用/
+  选择结果。新增 `scripts/uninstall-macos.sh`（`--dry-run`/`--yes`）：禁用输入源、退出
+  RimeFlow、将 app 移入当前用户 Trash 并改为用户所有、`lsregister -u`、
+  `pkgutil --forget` 新旧包 ID，保留官方 Squirrel 与 `~/Library/RimeFlow`。用固定证书
+  重建 `RimeFlow-1.1.2.pkg`（54,726,410 bytes，SHA-256
+  `4b883e1fb91917621f6f7940b52a9d4551af8595911590423999f991150b7b0f`，CDHash
+  `c123f74b7341a301fc726d84197f87503fdc079a`），展开检查 `PackageInfo`、baked
+  `app_name="RimeFlow"`、`verify-macos-app.sh` 与严格 codesign 均通过；两个脚本 dry-run
+  均通过。真实卸载/重装/输入回归待用户回到 Mac 内建屏完成管理员授权后执行（本轮授权
+  因用户临时离开取消，现场未改动）。
 
 ### 3.3 共存标识
 
@@ -214,8 +234,8 @@ Android 构建签名接入待完成：
 - PKG 安装脚本：打包时写入 `app_name="RimeFlow"`，不会回退到或终止 `Squirrel.app`
 
 上游 README/LICENSE 等归属资源继续保留，同时保留许可证和归属信息。系统目录安装已完成，
-但输入源启用仍需注销/重新登录后验证；从 `~/Library/Rime` 到 `~/Library/RimeFlow` 的可选
-配置迁移工具尚未实现。
+TIS 启用、系统设置可见与干净注销重登保持均已验证；全新安装后的首次自动注册仍待验证。
+从 `~/Library/Rime` 到 `~/Library/RimeFlow` 的可选配置迁移工具尚未实现。
 
 ### 3.4 更新渠道
 
@@ -255,13 +275,16 @@ Android 构建签名接入待完成：
 - signed CI `52324039182` 的签名安装包亦已在 Windows 11 实机完成同样一轮安装、签名校验、
   TSF 真实输入（`nihao`→`你好`）、卸载与官方 0.18.0 恢复；恢复后选中 Weasel TIP 的
   TSF 冒烟同样通过，语言列表恢复为原始两项（微软拼音 + Weasel）。
+- 品牌图标签名包 CI `52464474667` 已覆盖安装到 Windows 11，并在交互会话 1 中通过
+  `nihao`→`你好` 的真实 TSF 输入与内置新图标资源核验；用户自定义 Rime 配置哈希不变，
+  现有词库保留。任务栏/托盘可见截图仍受 `display_tray_icon=false` 与任务栏隐藏状态阻塞。
 - 上游卸载残留已确认、未修改源码：卸载后安装目录仍留下 `data` 目录；`WeaselTSF/Register.cpp`
   中 TIP 注册表前缀拼写为 `Software\Microsft\CTF\TIP\`，导致卸载时未能清理
   `HKLM\SOFTWARE\Microsoft\CTF\TIP\{A3F4CDED-B1E9-41EE-9CA6-7B4D0DE6CB0A}`（CLSID
   `InprocServer32` 已删除）。
-- 仍需在交互桌面核验 SmartScreen 下载提示、登录/重启后的 TSF 启用、独立 RimeFlow
-  CLSID/Profile GUID 共存安装；本地文件经 SSH 复制，不带 Mark-of-the-Web，不能替代
-  SmartScreen UI 测试。Windows 主机于 2026-12-28 夜间关机，这两项待下次开机补验。
+- 仍需在交互桌面核验带 Mark-of-the-Web 的新包 SmartScreen 提示、安装后重启的 TSF
+  持久化、独立 RimeFlow CLSID/Profile GUID 共存安装；本地文件经 SSH 复制，不带
+  Mark-of-the-Web，不能替代 SmartScreen UI 测试。
 - 不购买证书，不用其他项目的证书签名或伪装发布者。
 - 稳定自签名接入后，安装包应统一使用项目证书签名，并记录证书指纹与产物哈希；自签名仍
   不保证消除 SmartScreen 首次提示。
@@ -296,7 +319,20 @@ Android 构建签名接入待完成：
     时校验派生公钥与固定公钥一致，并输出带签名的 `windows-appcast.xml`。
 - **命令行安装/更新**：`scripts/install-windows.ps1` 支持最新稳定 Release、`-Tag`、本地
   `-Installer`、`-DryRun` 与 `-Silent`；校验 `.sha256` 和固定 Authenticode 证书 SHA-1 后
-  再启动安装包，不触碰 `%APPDATA%\Rime`。
+  再启动安装包，不触碰 `%APPDATA%\Rime`。2026-12-29 改为
+  `ProcessStartInfo` 精确参数、300 秒超时，并要求管理员终端。
+- **卸载脚本与卸载器签名**：新增 `scripts/uninstall-windows.ps1`（`-DryRun`/`-Yes`），
+  从卸载注册表定位卸载器，以 `/S /NORESTART` 运行并等待安装目录与卸载项消失；保留用户
+  数据与 `HKCU\Software\Rime\Weasel`。`install.nsi` 在升级备份排除 `data\preview`、
+  `data\opencc`，卸载只清理 `HKLM\Software\Rime\Weasel` 与空 `Software\Rime`，无残留时
+  不强设重启标记；`package-windows-weasel.ps1` 通过 NSIS `!uninstfinalize` 调用
+  `scripts/signing/sign-windows-uninstaller.ps1` 在编译期给卸载器签名。新包
+  `weasel-0.18.0.4.a0e70af-installer.exe`（12,541,480 bytes，SHA-256
+  `aefbb91d23fb029b1d97caccc8d0ed0fd3d4f69fbae5abde971cbaa014e93bf6`）已完成升级→
+  卸载→重装生命周期回归（`passed=true`），安装后的 `uninstall.exe` 为
+  `CN=RimeFlow Stable Signing, O=RimeFlow` 签名；交互会话真实输入 `nihao`→「你好」
+  通过。重启后的 TSF 持久化/待重命名清理、带 MOTW 的 SmartScreen 交互点击、独立
+  RimeFlow CLSID 共存仍未验证。
 - **云端构建记录**：`client-weasel.yml` run `52450979338`（`rimeflow_build=true`、
   `require_signing=true`，首轮拉取 `setup-msvc-dev` 超时，重试后 6m17s 全绿通过）产出
   `weasel-0.18.0.3.4e2e8dc-installer.exe`（`file_version=0.18.0.3`，13,161,432 bytes，
@@ -337,7 +373,7 @@ RimeFlow 正式版必须生成并固定新的 CLSID/Profile GUID、注册表根�
 | --- | --- | --- |
 | 产品名 | Weasel / Squirrel / Trime | RimeFlow / 流韵输入法 |
 | Windows CLSID / GUID | 上游固定值 | 生成独立 GUID，禁止重用 |
-| macOS Bundle/Input Source ID | `im.rime.inputmethod.Squirrel*` | 已提供 `RIMEFLOW_BUILD=1` 独立标识构建并完成系统目录安装；重新登录后的输入源启用与正式默认切换待验证 |
+| macOS Bundle/Input Source ID | `im.rime.inputmethod.Squirrel*` | 已提供 `RIMEFLOW_BUILD=1` 独立标识构建并完成系统目录安装、输入源启用、系统设置显示与干净注销重登保持；全新安装首次自动注册与正式默认切换待验证 |
 | Android applicationId | `com.osfans.trime`（debug 加 `.debug`） | 独立 RimeFlow applicationId |
 | 用户数据/日志目录 | 各上游路径 | macOS RimeFlow 模式使用 `~/Library/RimeFlow` 与临时 `rimeflow`；迁移工具待实现 |
 | 后台服务/进程名 | WeaselServer / 输入法进程 | 独立且可由主程序管理 |

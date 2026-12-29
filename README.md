@@ -105,16 +105,24 @@ docker compose up --build
 - [词库与词频同步](docs/rime-dictionary-sync.md)
 - [构建指南](docs/build-guide.md)
 - [签名与发布](docs/signing-and-release.md)
+- [安装与卸载](docs/install-uninstall.md)
 - [服务端部署](docs/deployment.md)
 - [测试](docs/testing.md)
 - [Phase 0 技术验证报告](docs/phase-0-report.md)
 - [许可证](docs/licensing.md)
+- [第三方软件与数据声明](THIRD_PARTY_NOTICES.md)
+- [许可与来源记录](licenses/README.md)
+- [雾凇拼音集成与九键适配](docs/rime-ice.md)
+- [输入方案独立更新机制](docs/rime-resource-updates.md)
 - [路线图](docs/roadmap.md)
 
 ### 许可证
 
 主仓库原创代码默认采用 Apache-2.0；服务端包采用 AGPL-3.0-only；三个客户端 Fork
-分别保留上游 GPL-3.0 许可证和版权声明。详见 [docs/licensing.md](docs/licensing.md)。
+分别保留上游 GPL-3.0 许可证和版权声明。内置雾凇拼音的 GPLv3 正文、第三方署名及源码
+提供说明保存在 `licenses/rime-ice/`，完整汇总见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。详见
+[docs/licensing.md](docs/licensing.md)。
 
 ---
 
@@ -168,3 +176,6 @@ client-side build compatibility shims where needed.
 
 See the Chinese documentation under [`docs/`](docs) for architecture, security, build,
 deployment, licensing, and the detailed roadmap.
+
+Third-party notices and bundled license texts are recorded in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses).

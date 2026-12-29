@@ -5,6 +5,20 @@ set -eu
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 client=${1:-}
 
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' 'Node.js is required to prepare the pinned rime-ice resources.' >&2
+  exit 2
+fi
+
+rime_ice_dir="$repo_root/build/resources/rime-ice"
+node "$repo_root/scripts/prepare-rime-ice.mjs" --output "$rime_ice_dir"
+if command -v cygpath >/dev/null 2>&1; then
+  RIMEFLOW_RIME_ICE_DIR="$(cygpath -w "$rime_ice_dir")"
+else
+  RIMEFLOW_RIME_ICE_DIR="$rime_ice_dir"
+fi
+export RIMEFLOW_RIME_ICE_DIR
+
 case "$client" in
   windows)
     case "$(uname -s)" in

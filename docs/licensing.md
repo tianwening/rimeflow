@@ -11,7 +11,7 @@
 | Squirrel | GPL-3.0 | `clients/macos/LICENSE.txt` / README “GPL v3” |
 | Trime | GPL-3.0-or-later | `clients/android/LICENSE` 与源文件 SPDX 标识 |
 | librime | BSD-3-Clause | `librime/LICENSE` |
-| rime-ice（参考/未来可选） | GPL-3.0 | `iDvel/rime-ice/LICENSE` |
+| rime-ice（2026.06.30 起随 RimeFlow 内置） | GPL-3.0-only（保守表述） | `licenses/rime-ice/`、固定 `full.zip` 内 `LICENSE` |
 
 Weasel 和 Squirrel 的许可证文件是 GPLv3 正文，未在项目元数据中给出清晰的 “or later”
 授权；在获得维护者明确说明前，保守按 GPL-3.0-only 处理。Trime 源文件明确使用
@@ -74,8 +74,16 @@ LICENSE。
 
 ## 4. 输入方案、词库、字体与图标
 
-- 雾凇拼音（`iDvel/rime-ice`）当前许可证为 GPL-3.0；如果随客户端分发，必须满足 GPL 源码和
-  许可证要求，并保留署名。
+- 雾凇拼音（`iDvel/rime-ice`）固定为 `2026.06.30` 随 RimeFlow 客户端分发，许可证为
+  GPL-3.0-only（上游 GPLv3 正文，未发现明确 “or later” 授权）。官方 `full.zip`
+  的 SHA-256 固定在 `resources/rime-ice/pin.json`，构建时只叠加 RimeFlow 九键适配层和
+  生成的 default 方案列表替换，不修改上游压缩包内文件。
+- 雾凇拼音的第三方数据/脚本署名固定保存在 `licenses/rime-ice/CREDITS.md`；GPL 对应源码
+  获取方式和 RimeFlow 修改说明保存在 `licenses/rime-ice/SOURCE_OFFER.md`。根目录
+  `THIRD_PARTY_NOTICES.md` 汇总各客户端、librime 及内置资源的声明。
+- 万象拼音（`amzxyz/rime-wanxiang`）不随首版安装包内置或自动下载。其基础包、数据子仓库
+  的 `LICENSE-SCOPE.md`/`NOTICE.md`、第三方组件和独立语法模型需要单独授权复核；当前
+  仅支持用户按标准 Rime 用户目录方式自行导入。
 - plum 是 LGPL-3.0；随包分发时需保留许可证并满足 LGPL 对应源码/替换条件。
 - 上游字体、图标、截图和第三方词典各有许可证，必须逐个记录，不得仅因源码开源而假定可用。
 - RimeFlow 自有品牌图标于 2026-12-29 以甲骨文「文」为意象由项目重新绘制，母版
@@ -107,3 +115,33 @@ LICENSE。
 - 新增依赖先检查许可证，优先 MIT/Apache/BSD/ISC 等已评估兼容项。
 - 引入 AGPL、LGPL、带广告条款/非商业条款的依赖前单独评审。
 - CI 中持续运行许可证文件存在检查和依赖清单生成；正式发布前人工复核。
+
+### 当前已落地的合规基线（2026-12-29）
+
+- 已新增并随安装包复制 `THIRD_PARTY_NOTICES.md`、`licenses/rime-ice/CREDITS.md`、
+  `licenses/rime-ice/SOURCE_OFFER.md` 与固定版本来源记录；
+- `scripts/check-licenses.mjs` 已检查根 LICENSE、三端上游许可证、rime-ice pin/哈希、
+  第三方文件存在性以及禁止误打包 Wanxiang 资源；CI 同时准备固定版本资源并核对解包后的
+  文件清单；
+- 雾凇拼音 GPLv3 正文逐字保存在 `licenses/rime-ice/LICENSE`，CI 校验其 SHA-256 与
+  `resources/rime-ice/pin.json` 一致；准备资源时校验官方 `full.zip` 内 `LICENSE` 并复制到
+  安装包与 APK 的 `licenses/rime-ice/LICENSE`（Android 位于 assets 的 `rimeflow/licenses/`）；
+- 仍待补齐：正式发布产物附 SPDX/CycloneDX SBOM、桌面端应用内完整的第三方许可浏览入口、
+  以及正式发布渠道对 GPLv3 §6 源码提供的流程演练。应用内完整许可 UI 不阻塞当前
+  资源构建与 CI 基线，但属于正式发布前检查项。
+
+## 7. 官网 / 网站展示（后续）
+
+当前仓库还没有官网代码；网站落地时应把许可展示纳入页面，但不另造一套手工维护的清单：
+
+- 以仓库根目录 `THIRD_PARTY_NOTICES.md`、`licenses/` 与各客户端 LICENSE 为唯一事实来源，
+  在网站上提供“开源许可 / Licenses”与“第三方声明 / Third-Party Notices”页面；
+- 页面至少列出：RimeFlow 主仓库/服务端/三端客户端的许可证，librime 及其插件、OpenCC 等
+  基础组件，内置雾凇拼音的版本、上游地址、commit、许可证与对应源码下载入口，并明确
+  万象拼音不随官方安装包内置或自动下载；
+- 页脚与关于页应常驻链接到该页面；发布页应同时给出 GPLv3 对应的源码归档链接，
+  与安装包内 `THIRD_PARTY_NOTICES.md` / `licenses/` 保持同一版本；
+- 自动化上，网站构建可把 `THIRD_PARTY_NOTICES.md` 与 `licenses/rime-ice/*` 直接渲染或
+  生成静态预览；CI 增加一致性检查，防止网页与仓库声明、发布版本漂移。
+
+网站展示是公开透明与信息可发现性的补充，不替代安装包、APK 内应随附的许可证与声明。

@@ -57,6 +57,16 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Prepare pinned rime-ice resource
+        if: inputs.rimeflow_build
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $resource = Join-Path $env:GITHUB_WORKSPACE 'build\resources\rime-ice'
+          node scripts/prepare-rime-ice.mjs --output $resource
+          "RIMEFLOW_RIME_ICE_DIR=$resource" >> $env:GITHUB_ENV
+
       - name: Configure upstream build environment
         shell: bash
         run: cp env.vs2022.bat env.bat

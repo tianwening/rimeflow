@@ -6,8 +6,9 @@
 完成鼠须管（Squirrel）输入回归并确认 RimeFlow 输入源状态；梳理安装/升级验证条件；定位桌面同步
 的最小接入点与验收标准。
 
-本轮只做验证与定位，**没有**编写桌面同步实现代码，也没有执行安装替换、卸载、注销、重启或
-签名操作（这些需要单独授权）。
+本文按时间顺序保留前序验证；后续获授权完成的新品牌包安装与运行态结果以第 9 节为准，
+第 1 节摘要也已按最终状态更新。本轮没有编写桌面同步实现代码，未执行卸载、注销、重启、
+系统安全设置修改、正式 Release 或跨版本更新。
 
 ---
 
@@ -16,15 +17,15 @@
 | 端 | 项目 | 结果 |
 | --- | --- | --- |
 | Windows | 小狼毫开机后 TSF 真实输入 `nihao` → 「你好」 | **已验证通过**（含候选窗口与上屏证据） |
-| Windows | CI 签名包哈希 / 签名 / 昨晚安装-运行-恢复证据 | **已核实**：哈希与签名匹配；卸载有目录残留（`passed: false`） |
+| Windows | 品牌图标签名包安装、签名、图标资源与 TSF 输入 | **已验证通过**（第 9.2 节；托盘/任务栏可见截图待验） |
 | Windows | `WeaselTSF/Register.cpp` `Microsft` 拼写修复与编译 | **已修复并编译通过**（x64 + Win32，`weasel*.dll` 已确认字符串修正） |
 | Windows | `output/install.nsi` 卸载残留 `data\preview` 修复与校验 | **已修复并通过 `makensis /PPO`**（根因：`data\preview` 含 36 个旧 PNG） |
 | Windows | SmartScreen 拦截（带 MOTW 副本，不安装） | **已实测触发**（`smartscreen.exe` PID `12192` 阻塞 `Start-Process`） |
-| Windows | Weasel Rime 部署与用户词库 | **已验证**：开机自动部署成功，`rime_ice` / `luna_pinyin` 用户库完好 |
+| Windows | Weasel Rime 部署与用户词库 | **已验证**：品牌包覆盖安装后自定义配置哈希不变，用户库仍在，仅正常刷新构建缓存与运行态数据 |
 | Windows | Windows 工作树版本核实 | **已核实**：落后主仓库 10 个提交 |
 | macOS | 鼠须管真实输入 `nihao` → 「你好」 | **已验证通过**（候选窗口与上屏证据齐全） |
-| macOS | RimeFlow 输入源可添加 / 可启用 / 真实输入 | **未验证（阻塞）**：重启与缓存重建后仍未出现在 TIS / 系统设置；方案二写入 `com.apple.inputsources` 被 macOS `System Policy` 拒绝 |
-| macOS | RimeFlow.app 安装、签名、独立标识、运行时部署 | **已验证**（静态 + 运行时证据） |
+| macOS | RimeFlow 输入源、真实输入与官方 Squirrel 共存 | **已验证通过**（第 9.1、9.3 节，内建屏 TextEdit 与系统设置；注销重登后输入源保留，首次按键按需拉起；全新安装后首次自动注册仍待验） |
+| macOS | RimeFlow.app 品牌包安装、签名、图标、独立标识与配置保留 | **已验证通过**（静态 + 运行时证据） |
 | 双端 | Windows ↔ macOS 剪贴板同步 | **未开始**：仅完成接入点定位与实施顺序 |
 
 ---
@@ -278,6 +279,8 @@ Apple Root CA 链完整），但 `Contents/SharedSupport/build/` 下有一批**�
 
 ### 4.1 已实际观察到的结果
 
+> 本节记录较早阶段的状态；完成品牌包安装后的最新结果见第 9 节。
+
 | 项目 | 状态 | 证据 |
 | --- | --- | --- |
 | Windows Weasel 安装目录与二进制 | 已验证 | `D:\Software\weasel-0.18.0`，`weasel.dll` / `WeaselServer.exe` 为官方未签名版 |
@@ -403,6 +406,8 @@ CLI 参考实现还有一个已知限制：只支持 `http://`、用裸 `TcpStre
 
 ## 6. 未验证项与阻塞汇总
 
+> 本节记录较早阶段的阻塞；完成授权操作后的最新结果见第 9 节。
+
 ### 6.1 macOS RimeFlow 输入（阻塞，需用户操作）
 
 - 阻塞点：重启（`08:40`）与用户缓存重建（`08:58`）后，`RimeFlow` 仍不在
@@ -488,3 +493,348 @@ macOS 侧：
     拉起后运行正常。
   - 开发者钥匙串 `~/Library/Keychains/rimeflow-signing.keychain-db` 已重建并通过锁死/解锁及
     签名探针校验；普通终端用户不需要任何钥匙串操作。
+
+---
+
+## 9. 2026-12-29 品牌图标签名包双端实测（安装与运行态）
+
+本轮验证对象为 CI 已签名的新图标构建；未执行卸载、注销、重启、系统安全设置修改、
+正式 Release、应用内跨版本更新，也未修改用户输入法偏好或 Rime 配置。
+
+- macOS：`RimeFlow-1.1.2.pkg`，54,735,757 bytes，SHA-256
+  `8c430adeac951dc724dbd596f1572fb9e5c69dbb97fb9b4fa7e2cbdde3f95e11`
+  （CI run `52466292438`）。
+- Windows：`weasel-0.18.0.4.a0e70af-installer.exe`，13,183,248 bytes，SHA-256
+  `2ea47099a44f5789e57ba16d98aea9ef0478cdf20d2b39e14077318d1df1bf6c`
+  （CI run `52464474667`）。
+
+### 9.1 macOS：安装、图标、输入源与共存
+
+#### 安装与静态/签名核验（通过）
+
+- `scripts/install-macos.sh --pkg .../RimeFlow-1.1.2.pkg --dry-run` 校验哈希通过；
+  经系统管理员授权后真实安装退出 0，安装器输出 `Upgrading at base path /`、
+  `The upgrade was successful.`，并提示 `The install requires logging out now.`。
+- `/Library/Input Methods/RimeFlow.app`：
+  `CFBundleVersion=1.1.2`、`CFBundleIdentifier=io.github.tianwening.inputmethod.RimeFlow`、
+  `CFBundleIconFile=RimeFlow.icns`；含 `RimeFlow.icns`（257,006 bytes）与
+  `rimeflow.pdf`（3,769 bytes），无上游 `Rime.icns`/`rime.pdf`。
+- `codesign --verify --deep --strict`、`scripts/verify-macos-app.sh`（通用
+  `x86_64 arm64`、`librime 1.19.0`、输入源/连接名/图标资源）通过；
+  `Authority=RimeFlow Stable Signing`、`flags=0x0(none)`、无 Team ID，非 ad-hoc。
+- `RimeFlow.icns` 转 PNG 为 1024×1024；在内建屏菜单栏截图中，选中 RimeFlow 时可见新的
+  甲骨文「文」模板图标。
+- **签名限制**：外层 `.pkg` 本身无签名（`pkgutil --check-signature` 为
+  `no signature`、`spctl --type install` 拒绝 `no usable signature`）；
+  `spctl --type execute` 对已安装应用拒绝并显示 `origin=RimeFlow Stable Signing`。
+  本地包只有 `com.apple.provenance`，无 `com.apple.quarantine`，因此这次管理员安装与运行
+  未出现 Gatekeeper 交互窗口；带 quarantine 的浏览器下载/双击安装路径尚未验证，
+  不应把自签名产物视为已获 Gatekeeper 放行。
+
+#### 输入源刷新与运行（安装后首次注册需一次手动操作；注销重登保持通过）
+
+- 安装完成当下，TIS 列表仍只有官方 Squirrel；执行一次用户态
+  `/Library/Input Methods/RimeFlow.app/Contents/MacOS/RimeFlow --register-input-source`
+  返回 `Register succeeds ... (status: 0)`，`--enable-input-source` 报告已启用；随后 TIS 列出
+  `io.github.tianwening.inputmethod.RimeFlow.Hans`（`enabled=true`、`selected=true`），
+  `.Hant` 为 `enabled=false`。
+- 首次由系统启动前，`imklaunchagent` 曾记录 `LaunchInputMethod() Error, status=-50`；
+  通过 LaunchServices 手动拉起 `/Library/Input Methods/RimeFlow.app` 一次后，进程
+  `RimeFlow`（PID `99366`）注册 IMK endpoint，输入恢复正常。重启
+  `TextInputMenuAgent`/`imklaunchagent` 不能替代这次首次拉起。
+- 因此全新安装后首次使用仍需一次注册或应用拉起；已启用状态下注销重登的保留与按需启动
+  另见第 9.3 节，不能与全新安装后的首次自动注册混为一谈。
+
+#### 内建屏真实输入与官方 Squirrel 共存（通过）
+
+- 屏幕识别：`system_profiler` 显示内建 `Color LCD`（3024×1964）与外接 DELL U2720QM；
+  `NSScreen` 将 `Built-in Retina Display` 标为 `displayID=1`、`builtin=true`、
+  frame 原点 `(-1512, 98)`、尺寸 `1512×982`。测试 TextEdit 窗口明确移动到
+  `x=-1360, y=160, w=900, h=600`（space 6，位于内建屏），未操作外接屏。
+- RimeFlow：选中 `.Hans` 后在空白合成文档中发送真实按键 `n i h a o`；候选窗
+  `owner=流韵输入法`、`layer=2147483628`、id `1848`、矩形
+  `(-1350, 210, 65, 140)`，截图可见预编辑 `ni hao` 与首项 `1. 你好`。空格提交后
+  TextEdit 文本严格为 `你好`（`U+4F60 U+597D`），候选窗消失。
+- 官方 Squirrel：选中 `im.rime.inputmethod.Squirrel.Hans` 后同等输入；候选窗
+  `owner=鼠须管`、`layer=2147483628`、id `119`、矩形
+  `(-1350, 210, 68, 308)`，首项 `1. 你好`；空格提交后文本同样严格为
+  `你好`（`U+4F60 U+597D`）。官方 `Squirrel.app` 与 RimeFlow 进程共存。
+- 官方 Squirrel 的 `codesign --verify --deep --strict` 报
+  `a sealed resource is missing or invalid`；原因是其包内
+  `Contents/SharedSupport/build/` 有 2026-06-03 时间戳的一批上游运行时生成文件，
+  与本轮 RimeFlow 安装无关，且其输入功能正常。
+
+#### 用户配置与词库保留
+
+- 安装前对 `~/Library/RimeFlow` 的 35 个文件记录 SHA-256；安装刚结束时逐项校验全部
+  一致，说明安装器本身未覆盖用户目录。
+- 首次启动新版本后，Rime 正常刷新 `build/` 下 14 个编译缓存；
+  `user.yaml` 仅 `var.last_build_time` 由 `1798514806` 变为 `1798527608`；
+  `installation.yaml` 哈希保持 `d19bb2e4…`，`luna_pinyin.userdb` 仍在；测试提交
+  `你好` 造成词库运行态正常写入，不是安装覆盖或清空。
+
+### 9.2 Windows：安装、图标资源与 TSF 输入
+
+#### 安装与签名（通过；远程会话启动副作用已恢复）
+
+- 安装前为官方未签名 Weasel 0.18.0（`WeaselServer.exe`/`weasel.dll` 等
+  `NotSigned`），`WeaselServer` PID `25596` 在 session 1；注册表
+  `RimeUserDir=C:\Users\Jerry\Documents\Rime`，`Profile=hans`。
+- 安装包复制到 Windows 后大小/哈希与 CI 一致，无 `Zone.Identifier`；Authenticode 签名者为
+  `CN=RimeFlow Stable Signing, O=RimeFlow`（Thumbprint
+  `495491888456310D5F086EE86472320A28D8508E`），因自签根不受信任而状态为
+  `UnknownError`（与此前记录一致）。
+- 以 `/S /NORESTART` 执行安装，最终退出码 `0`。安装器从 SSH（session 0）运行时把子进程
+  `WeaselServer` 启动在 session 0；已停止该新进程，并通过临时交互任务在 session 1 启动，
+  随后迁移为普通后台进程。最终 `WeaselServer` PID `32336`、SessionId `1`；本轮创建的
+  `RimeFlowIcon*` 计划任务均已注销，旧轮次 5 个 `RimeFlow*` 任务未改动。
+- 安装后文件均带固定 RimeFlow 签名并替换了系统注册 DLL：
+
+| 文件 | 大小 | SHA-256 |
+| --- | ---: | --- |
+| `D:\Software\weasel-0.18.0\WeaselServer.exe` | 2,253,648 | `8d5d35cde0e95410ea36c5f75b5190bf62b56159893864abbaaf572f0736a7a4` |
+| `D:\Software\weasel-0.18.0\WeaselDeployer.exe` | 1,212,240 | 已核验（记录中省略） |
+| `D:\Software\weasel-0.18.0\WeaselSetup.exe` | 272,208 | `e5d3209d8da896d62449a23ae0df4119edf3e79dcdb5e4c442e01725bce1fb1a` |
+| `C:\Windows\System32\weasel.dll` | 1,094,992 | `e5eaff73f2e0b530bf0e8867e951410d98bc8a2ef037b9e6e7fd865918a3e` |
+| `C:\Windows\SysWOW64\weasel.dll` | 953,680 | `5c02d7f498016898c9fc13c7f498ddadada5d20b097485628a51714cb8eaa4a5` |
+
+#### 交互会话真实 TSF 输入（通过）
+
+- 因 SSH 在 session 0，使用 `LogonType Interactive` 计划任务运行独立 WinForms 文本框测试
+  （合成文本，不读写用户文档）：文本框获焦后由 `keybd_event` 发送 Win+Space 与
+  `n i h a o` 虚拟键码，不使用 Unicode 注入。
+- 最终结果：`focus_ok=true`；按键组合时枚举到可见顶层窗口
+  `WeaselPanel`（Handle `1641296`、Pid `9836`、`Visible=true`、矩形
+  `173,303,155×578`）；截图可见 `ni hao` 与首项 `1. 你好`；发送空格后文本框
+  `Text=""` 变为严格等于 `你好`，码点 `4F60 597D`，`panel_after_commit=0`。
+- 说明：第一次切换尝试未出现 `WeaselPanel`（脚本未提交任何文字并自动重试），第二次才捕获到
+  小狼毫候选窗并提交；判定以 `WeaselPanel` 可见与最终 `你好` 读回为准。
+
+#### 图标资源实测（安装后二进制通过；托盘/任务栏可见截图仍待验）
+
+- 从已安装的 `WeaselServer.exe` 用 `LoadImage` 提取资源 ID：
+  `100/102` 为新的甲骨文「文」、`101` 为统一风格 `A`、`103` 为沙漏、`106` 为「全」、
+  `107` 为「半」；`System32\weasel.dll` 与 `SysWOW64\weasel.dll` 的 `100–103` 与
+  `WeaselServer.exe` 对应 PNG 哈希一致。`ExtractAssociatedIcon` 从
+  `WeaselServer.exe`、`WeaselDeployer.exe`、`WeaselSetup.exe` 提取的 32×32 图标均为
+  新「文」图标，不是上游图标。
+- 用户 `weasel.custom.yaml` 未设置 `display_tray_icon`，当前有效配置为
+  `display_tray_icon=false`，因此托盘不显示独立图标；为保护用户配置未修改该项。
+  Windows 任务栏 `Shell_TrayWnd` 在 3840×2160 屏上位于 `Top=2158, Height=96`
+  （隐藏/全屏状态），即使移动指针也未取得可见任务栏；候选窗按
+  `StandardLayout::ShouldDisplayStatusIcon()` 在正在组合且非 ASCII 模式时设计上不显示状态图标。
+  因而托盘/任务栏/候选窗状态图标的现场目视验证仍未完成，只能确认安装后的 EXE/DLL
+  已嵌入新资源；未关闭安全设置或更改用户配置来强行展示。
+
+#### 用户配置与词库保留（通过）
+
+- 安装前 `C:\Users\Jerry\Documents\Rime` 共 137 个文件、127,447,911 bytes；其中
+  133 个可读文件记录 SHA-256，4 个运行中锁文件记录为 `LOCKED`。
+- 安装并完成测试后：122 个哈希不变、0 个缺失、11 个变化。变化项为：
+  `build/{melt_eng,radical_pinyin,rime_ice}.{schema.yaml,prism.bin}` 与
+  `build/weasel.yaml` 共 7 个部署缓存、
+  `installation.yaml`、`user.yaml`、`rime_ice.userdb/{CURRENT,LOG.old}`。
+  其中 `rime_ice.userdb` 仍有原有的 `000304/000312/000315.ldb`，文件数 `9→10`、
+  字节数 `302,420→302,196`（LevelDB 正常轮转，非删除/清空）。
+- 用户自定义文件逐字节哈希不变：`default.custom.yaml`
+  `DFEA0604…`、`weasel.custom.yaml` `923B12BF…`、`rime_ice.schema.yaml`
+  `EC4B0DD0…`、`rime_ice.dict.yaml` `30FA643E…`；
+  `luna_pinyin.userdb` 仍为 9 文件/1,121 bytes。
+- `installation.yaml` 当前保留原 `install_time`、`installation_id`、`sync_dir`，并记录升级后
+  `distribution_version=0.18.0.4.a0e70af` 与 `update_time=2026-12-29 15:06:27`；
+  `user.yaml` 仅正常更新 `last_build_time=1798527992`。
+- 注册表 `WeaselRoot=D:\Software\weasel-0.18.0`、`RimeUserDir=C:\Users\Jerry\Documents\Rime`、
+  `Profile=hans`、`Hant=0` 均保持；`Get-WinUserLanguageList` 顺序仍为
+  `[Weasel, 微软拼音]`。测试结束前台回到 ChatGPT 后，活动 `InputSession` 回到
+  Microsoft Pinyin GUID，未把用户留在小狼毫。
+
+### 9.3 干净注销/重登复测（通过）
+
+- 注销前只读基线：`RimeFlow.Hans` 与 `RimeFlow` 均为 `enabled=true`，RimeFlow 进程
+  PID `99366`、官方 Squirrel 进程 PID `851` 均在运行；`~/Library/RimeFlow` 的 35 个
+  文件哈希保存为 `/tmp/rimeflow-pre-logout-userdata.sha256`。
+- 用户于 15:27 通过 Apple 菜单「退出登录 “jerry”」注销，并于 15:31 重新登录同一账户。
+  登录后未执行 `--register-input-source`/`--enable-input-source`，也未手动启动 RimeFlow。
+- 登录后 TIS 仍列出 `io.github.tianwening.inputmethod.RimeFlow.Hans`（`enabled=true`）、
+  `RimeFlow`（`enabled=true`），`.Hant` 仍为 `enabled=false`；当时只有官方 Squirrel 进程
+  PID `6731`，RimeFlow 尚未预启动。
+- 切到 RimeFlow 并发送真实按键 `n i h a o` 时，系统按需自动拉起 RimeFlow 进程
+  PID `8217`；内建屏 TextEdit 中出现候选窗 `owner=流韵输入法`、`layer=2147483628`、
+  矩形 `(-1350, 210, 65, 140)`，截图 `/tmp/rimeflow-relogin-candidate.png` 可见首项
+  `1. 你好`。空格提交后文档文本严格为 `你好`，候选窗数量变为 0。
+- 随后切换到官方 `im.rime.inputmethod.Squirrel.Hans` 重复同等输入：候选窗
+  `owner=鼠须管`、矩形 `(-1350, 210, 68, 308)`，截图
+  `/tmp/rimeflow-relogin-squirrel-candidate.png` 可见首项 `1. 你好`；空格提交后文本严格
+  为 `你好`，候选窗关闭。测试结束时 RimeFlow（PID `8217`）与 Squirrel（PID `6731`）
+  继续共存运行。
+- 系统设置只读核对：在仅内建屏可见的键盘设置窗口中打开「文字输入 → 输入法 → 编辑…」，
+  列表实际显示 `ABC`、`鼠须管`、`流韵输入法（简体）`（副标题「流韵输入法」），未见手动
+  添加/删除/切换操作；证据 `/tmp/rimeflow-input-sources-settings.png`。检查后以 Escape
+  关闭面板并退出系统设置。
+- 用户数据核对：与注销前 35 文件基线相比，重登录后且输入测试前仅
+  `luna_pinyin.userdb/000010.log` 因 LevelDB 正常落盘由空文件变为非空；合成输入后词库
+  继续正常轮转 `.ldb/.log`，`installation.yaml`、`user.yaml`、配置文件和 `sync/` 数据
+  哈希均未改变。未修改任何用户配置或输入源偏好。
+
+### 9.4 本轮仍未验证 / 阻塞项
+
+| 项目 | 状态 | 原因 / 下一项可执行任务 |
+| --- | --- | --- |
+| macOS 全新安装后的首次自动注册 | 未验证 | 本轮安装后曾执行一次注册并拉起应用；干净注销重登已证明已启用状态保留、系统设置可见及首次按键按需启动，但不等价于安装器收尾后无需手动命令即可完成首次注册、启用和首用；需在隔离测试账户或重新安装后核对 |
+| macOS Gatekeeper 图形提示、升级后 TCC/Keychain | 未验证 | 当前本地包无 quarantine，只做 `spctl` 静态判定；需用带 quarantine 的下载副本在测试账户验证提示与升级后权限继承，不关闭 SIP/Gatekeeper |
+| Windows SmartScreen 带 MOTW 的交互路径 | 部分验证 | 先前对旧签名包已确认 `smartscreen.exe` 被 MOTW 触发；本轮新包副本无 MOTW（安装时仍观察到 `smartscreen.exe` 启动但无可见提示）。需在交互桌面用带 `Zone.Identifier` 的新包副本点击“仍要运行”并记录 |
+| Windows 重启后的 TSF/输入法持久化 | 未验证 | 未重启；需重启后在 session 1 确认 WeaselServer、TIP、首选输入法顺序和真实输入仍可用 |
+| Windows 托盘/任务栏可见新图标 | 未验证（资源已通过） | 用户配置 `display_tray_icon=false` 且任务栏隐藏；在不修改用户配置前提下，可由用户手动将鼠标移至任务栏/打开通知区域确认，或后续以隔离测试账户启用图标后截图 |
+| Windows 与官方 Weasel 独立共存 | 未实现 | 当前仍沿用上游 CLSID/Profile GUID 与安装目录，覆盖安装官方版；需实现独立 TSF 标识和共存安装后验证 |
+| 应用内跨版本升级与正式 Release | 未验证 | 本轮仅本地签名产物；需正式 Release/更新清单发布后实测 Sparkle/WinSparkle 签名更新与权限继承 |
+
+---
+
+## 10. 2026-12-29 安装/卸载生命周期硬化与 Windows 完整回归
+
+本轮在品牌包验证基础上补齐 macOS/Windows 安装与卸载脚本、修正 Windows 卸载残留问题，
+并用固定自签名证书重新打包实测。全部输入为合成文本；未修改用户 Rime 配置与词库；
+未执行重启、注销、系统安全设置修改、正式 Release 或公网下载安装。
+
+### 10.1 代码、脚本与打包改动
+
+- `clients/windows/output/install.nsi`
+  - 升级备份排除构建生成的 `data\preview` 与 `data\opencc`，避免旧预览残留被恢复。
+  - 卸载只删除 `HKLM\Software\Rime\Weasel`，再用 `/ifempty` 删除 `Software\Rime`，
+    不误删其他 Rime 数据；删除 `data\preview` 并保护空 `WeaselRoot`。
+  - 无文件残留时不再强制设置重启标记；仅在目录仍有残留时设置重启标记与非零退出码。
+  - 卸载器捕获 `WeaselSetup.exe /u` 的退出码并在失败时返回。
+  - 写入 `InstallLocation`，便于卸载脚本和系统正确识别安装目录。
+  - 通过 `!uninstfinalize` 在 NSIS 编译期间调用
+    `scripts\signing\sign-windows-uninstaller.ps1` 签署即将嵌入安装包的卸载器；
+    签名失败会使 `makensis` 失败，避免安装出未签名卸载器。
+- `scripts/package-windows-weasel.ps1`
+  - 二进制签名阶段增加退出码检查；打包前向 NSIS 传入卸载器签名脚本路径和签名环境，
+    打包后恢复环境。
+  - 仍先生成 7 个自有 EXE/DLL 的签名，再生成安装包并签名安装包。
+- `scripts/install-windows.ps1`
+  - 使用 `ProcessStartInfo` 精确传递 `/S /NORESTART`，避免尾随空格。
+  - 等待安装器最多 300 秒，超时失败；非管理员终端在启动安装器前明确报错。
+- 新增 `scripts/uninstall-windows.ps1`
+  - 支持 `-DryRun`、`-Yes`；按 `InstallLocation`、`UninstallString` 或 `WeaselRoot`
+    定位卸载器；以 `/S /NORESTART` 运行并最多轮询 180 秒直到安装目录与卸载项消失。
+  - 非管理员明确报错；保留用户数据与用户设置；超时/失败返回非零。
+- macOS 安装/卸载脚本与包脚本见 `scripts/install-macos.sh`、`scripts/uninstall-macos.sh`、
+  `clients/macos/scripts/postinstall`、`clients/macos/package/PackageInfo` 与
+  `clients/macos/sources/InputSource.swift` / `Main.swift`：
+  - `PackageInfo` 去掉 `postinstall-action="logout"`；
+  - `postinstall` 安全处理非控制台/root、结束运行中的 RimeFlow、注册/启用重试，升级已启用
+    时不抢占当前输入法，全新安装才选中，失败返回非零；
+  - TIS 列表每次重新查询，register/enable/select/disable 返回布尔值并以退出码表达；
+    新增 `--is-input-source-enabled`；
+  - `uninstall-macos.sh` 支持 `--dry-run`/`--yes`：禁用输入源、退出 RimeFlow、把应用移到
+    登录用户 `.Trash/RimeFlow-uninstalled-<时间戳>.app` 并修正归属，`lsregister -u`，
+    对新旧两个包 ID 执行 `pkgutil --forget`；保留官方 `Squirrel.app`、`~/Library/RimeFlow`
+    与 `~/Library/Rime`。
+
+### 10.2 Windows：新安装包、卸载器签名与完整生命周期回归（通过）
+
+#### 安装包与签名
+
+- 使用固定生产自签名证书重新构建的安装包：
+  `clients/windows/output/archives/weasel-0.18.0.4.a0e70af-installer.exe`，
+  12,541,480 bytes，SHA-256
+  `aefbb91d23fb029b1d97caccc8d0ed0fd3d4f69fbae5abde971cbaa014e93bf6`。
+- Authenticode 签署者为 `CN=RimeFlow Stable Signing, O=RimeFlow`，SHA-1
+  `495491888456310D5F086EE86472320A28D8508E`；因自签根未受信任，`Get-AuthenticodeSignature` 状态为
+  `UnknownError`（预期）。
+- 7 个自有 EXE/DLL（`WeaselServer.exe`、`WeaselDeployer.exe`、`WeaselSetup.exe`、
+  `weasel.dll`、`weaselx64.dll`、`Win32\WeaselServer.exe`、`Win32\WeaselDeployer.exe`）
+  及安装包均已签名；第三次打包时 `makensis` 输出
+  `Signed NSIS uninstaller: ...\nst8CEA.tmp (495491888456310D5F086EE86472320A28D8508E)`。
+- 安装后的 `C:\Program Files\Rime\weasel-0.18.0\uninstall.exe`：108,016 bytes，
+  SHA-256 `64c2fcf509aa96e578d78232a6da1d0c7dd89aa6168ab906fb07a3f571112fec`，
+  状态 `UnknownError`、签署者 `CN=RimeFlow Stable Signing, O=RimeFlow`。此前 CI 包与
+  本地旧包安装出的卸载器为 `NotSigned`，本轮已消除该缺口。
+- NSIS 仅有 4 个预期告警（`weaselARM*.dll` 不存在与 `data\*.gram` 不存在）。
+
+#### 生命周期回归（`lifecycle-result.json`：`passed=true`）
+
+执行时间 16:17:49–16:18:25，工作目录
+`D:\Project\rimeflow\clients\windows\deps\install-uninstall-validation-20261229\`。
+
+1. **覆盖升级已有安装**：原安装位于 `D:\Software\weasel-0.18.0`；`install-windows.ps1`
+   退出 0，安装文件哈希/签名与构建输出一致，`System32\weasel.dll` 与
+   `SysWOW64\weasel.dll` 为签名版本；`data\preview` 不再存在、`data\opencc` 存在。
+2. **卸载 dry-run**：`uninstall-windows.ps1 -DryRun` 退出 0，未删除任何文件/注册表。
+3. **真实卸载**：退出 0；脚本等待后确认
+   - 安装目录不存在；
+   - `HKLM\Software\Rime\Weasel`、卸载注册表项、Run 项、WER 键不存在；
+   - `System32\weasel.dll`、`SysWOW64\weasel.dll` 不存在；
+   - `WeaselServer` 进程不存在；开始菜单目录与文件数为 0；
+   - TSF TIP 注册键不存在（`weasel_tip_present=false`）。
+4. **重新安装**：默认位置 `C:\Program Files\Rime\weasel-0.18.0`，退出 0；
+   文件哈希/签名、系统 DLL、开始菜单 11 个文件与 TSF TIP 均恢复；`data\preview`
+   不存在、`data\opencc` 存在。
+5. **用户数据保护**：升级、卸载、重装三个时点，`C:\Users\Jerry\Documents\Rime` 的
+   72 个稳定文件 manifest SHA-256 均为
+   `ccfe54c2ea3518a6f9776cc2d96a1f94504c83c42b79630bfcffc1b8e3ce010a`；
+   `installation_id` 保持 `c069ab5c-7864-41e0-accb-7dbe55dbae45`；
+   `luna_pinyin.userdb`、`rime_ice.userdb`、`rime_ice.userdb.empty-save`、
+   `rime_ice.userdb.old` 仍存在；`HKCU` 的 `RimeUserDir` 保持
+   `C:\Users\Jerry\Documents\Rime`。
+6. **待重启项**：`PendingFileRenameOperations` 中与 Weasel 相关的待处理项在卸载前后
+   计数为 14 → 20（包含 `System32\weasel.dll.old.0/.1` 与 `~nsu2.tmp` 等）；文件本体与
+   注册项已不可见，待重启的 rename/cleanup 尚未执行，重启后 TSF 持久化也未验证。
+
+#### 交互会话真实 TSF 输入（通过）
+
+在 session 1 运行独立 WinForms 文本框，通过 `SendKeys.SendWait('nihao')` 与空格发送真实
+按键（未使用 Unicode 注入）：
+
+- `focus_ok=true`，输入语言 `zh-CN`，前台键盘布局 `134481924`（`0x08040804`）。
+- 检测到可见 `WeaselPanel`（PID `7516`，物理像素矩形
+  `left=1570, top=1151, right=1914, bottom=1583`）；截图
+  `...\windows-install-ime-candidate.png` 可见预编辑 `ni hao` 与首项 `1. 你好`。
+- 空格提交后文本框内容严格为 `你好`（`U+4F60 U+597D`），`committed_ok=true`，
+  `panel_after_commit=false`；截图 `...\windows-install-ime-committed.png` 可见「你好」。
+- 首次失败原因是测试脚本使用 `keybd_event` 未产生组合；换用此前已成功的
+  `SendKeys` 后通过，不是输入法或安装问题。
+- 测试后 `RimeUserDir` 恢复为 `C:\Users\Jerry\Documents\Rime`，
+  `WeaselServer` 在 session 1（录制时 PID `27068`）；临时计划任务
+  `RimeFlowInstallLifecycleIme` 已注销。
+
+#### Windows 端仍未验证
+
+- 带 Mark-of-the-Web 的交互式 SmartScreen 提示与“仍要运行”点击路径。
+- 重启后的 TSF 持久化、`PendingFileRenameOperations` 清理与实际重启后的真实输入。
+- 托盘/任务栏可见图标（用户配置 `display_tray_icon=false`，本轮未修改）。
+- 独立 RimeFlow CLSID/Profile GUID 与官方 Weasel 共存安装。
+- 应用内 WinSparkle 跨版本升级、公网下载安装与更新后权限继承。
+
+### 10.3 macOS：新包与卸载/重装回归
+
+- 本轮使用固定签名重建的 `clients/macos/package/RimeFlow-1.1.2.pkg`：
+  54,726,410 bytes，SHA-256
+  `4b883e1fb91917621f6f7940b52a9d4551af8595911590423999f991150b7b0f`；展开后
+  `RimeFlow.app` CDHash `c123f74b7341a301fc726d84197f87503fdc079a`，
+  `flags=0x0(none)`、`Authority=RimeFlow Stable Signing`、
+  designated requirement 中 leaf 仍为 `f22e2c9b378da2f66315b4c3310a65e03bbe02f3`；
+  展开的 `PackageInfo` 无 `postinstall-action="logout"`，`Scripts/postinstall` 中
+  `app_name="RimeFlow"`，`scripts/verify-macos-app.sh` 与严格 codesign 校验通过。
+- `scripts/uninstall-macos.sh --dry-run` 通过：
+  ```
+  RimeFlow app:      /Library/Input Methods/RimeFlow.app
+  Console user:      jerry
+  User data kept:    /Users/jerry/Library/RimeFlow
+  Dry run: would disable RimeFlow input sources, stop RimeFlow, move the app to Trash, and forget its package receipts.
+  ```
+- `scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.1.2.pkg --dry-run`
+  校验 SHA-256 通过。
+- 现场基线：官方 Squirrel.app 225 文件 manifest `6de9eae1…`；`~/Library/RimeFlow`
+  稳定文件 manifest `18509a62…`；TIS 中 RimeFlow `.Hans` 已启用/选中、官方 Squirrel
+  可用。
+- **管理员授权与真实回归状态：本轮未执行**。本轮曾在 Mac 内建屏的终端中打开待授权的
+  `scripts/uninstall-macos.sh` 流程，但用户临时离开、未输入密码；随后按要求关闭该待授权
+  终端并移除后台监视，未执行卸载/重装。关闭后复核：`RimeFlow.app` 与卸载回执仍在、
+  TIS 中 `RimeFlow.Hans selected=true` 且 RimeFlow/Squirrel 进程都在、官方 Squirrel
+  manifest 与 `~/Library/RimeFlow` 稳定文件 manifest 仍为上述基线、`.Trash` 无新增
+  RimeFlow 项。下一步在用户回到 Mac 旁时，于内建屏终端执行
+  `sudo sh scripts/uninstall-macos.sh --yes` 后核对，再执行
+  `sudo sh scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.1.2.pkg`，
+  随后在内建屏 TextEdit 分别用 RimeFlow 与官方 Squirrel 做 `nihao`→「你好」回归。

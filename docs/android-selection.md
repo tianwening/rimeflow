@@ -116,6 +116,25 @@ Trime 保留 Rime 的 YAML 方案、`default.custom.yaml`、用户目录和部�
 - 九宫格：Trime 基线未内置可直接验证的九宫格配置；移动端九宫格作为 Phase 4 体验优化任务，
   不得在 Phase 0 标记为通过。
 
+### 4.4 2026-12-29 更新：雾凇九键的标准 librime 适配验证
+
+后续研究确认：上游 `t9.schema.yaml` 的 `t9_processor` 并非标准 Rime 数字映射的必要
+前提。使用 `__include` 继承上游方案、仅移除该处理器后，librime 1.19.0 可以在隔离目录
+编译并通过数字键得到候选（`64 → 你`、`64426 → 你好`）。RimeFlow 已加入
+`rimeflow_t9.schema.yaml` 适配层；Android 端的九键/26 键键盘与浅色/深色配色放在
+`app/src/main/assets/shared/trime.custom.yaml` 的 `patch:` 中，由主题加载器叠加到上游
+`trime.yaml`，不直接修改上游主题文件。
+
+这降低了九键的方案层成本。2026-12-29 已在 Android 15（API 35，arm64-v8a）模拟器
+`melohub_api35` 完成 arm64 Debug APK 的实际验证：首次部署 4 个 schema 成功，
+`64 → 你`、`64426 → 你好`、九键候选上屏、中英切换（九键中文 ↔ 26 键英文，大写字母、
+无按键提示符号）、工具栏布局切换（`rimeflow_t9` ↔ `rime_ice`，26 键中文全拼 `nihao →
+你好`）、数字页、符号页（含 `@#` 打开符号页与直接上屏标点）、`返回` 回默认键盘、
+浅色/深色主题跟随系统均可用；并修复了 Trime 主题未就绪时延后创建输入视图后不重建
+导致的冷启动空白键盘问题，以及冷启动时需按一次键才从 26 键切到九键的初始布局问题。
+真机与其他 ABI 仍待验证，验证前不应宣称全平台验收通过。完整集成与成本评估见
+[`rime-ice.md`](rime-ice.md)。
+
 ## 5. 与 RimeFlow 的集成边界
 
 - 保留 `TrimeInputMethodService`、librime/JNI、主题/键盘引擎和 Rime 配置体系。

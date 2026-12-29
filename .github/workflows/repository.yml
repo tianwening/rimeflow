@@ -28,8 +28,11 @@ jobs:
       - name: Verify submodule pins and remotes
         run: node scripts/verify-pins.mjs --remotes
 
-      - name: Verify upstream license files are present
-        run: node scripts/check-licenses.mjs
+      - name: Prepare pinned rime-ice resource
+        run: node scripts/prepare-rime-ice.mjs --output "$RUNNER_TEMP/rime-ice"
+
+      - name: Verify licenses, notices, and prepared resource provenance
+        run: node scripts/check-licenses.mjs --resource-dir "$RUNNER_TEMP/rime-ice"
 
       - name: Audit Trime bundled keyboard presets
         run: sh scripts/check-trime-assets.sh

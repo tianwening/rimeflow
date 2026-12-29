@@ -11,7 +11,7 @@
       "upstream_url": "https://github.com/rime/weasel.git",
       "ref": "0.18.0",
       "base_commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
-      "commit": "a0e70af6816e997810355af7c77d9037e1eb2a1f",
+      "commit": "85b053eff37315bfe2e63e41046715179a239ac2",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
@@ -25,7 +25,7 @@
       "upstream_url": "https://github.com/rime/squirrel.git",
       "ref": "1.1.2",
       "base_commit": "876adebaf2f612951dcdca8a591de65401222b9a",
-      "commit": "0a86a9ba4a74f622748d8c68d5ac0ce0e7e8fd15",
+      "commit": "f3ef67f9697fb07f63c1070f52584ceaf2d45038",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
@@ -39,7 +39,7 @@
       "upstream_url": "https://github.com/osfans/trime.git",
       "ref": "v3.3.13",
       "base_commit": "b5cad1a49095a3652e9188982de400ca3a653f37",
-      "commit": "5b7320c672d8e9cc5078a67fff71449f412b6c16",
+      "commit": "ffa2abe0844f7160f38f21124f02d034bbffc566",
       "librime_path": "app/src/main/jni/librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"

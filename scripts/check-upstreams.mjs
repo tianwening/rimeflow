@@ -8,6 +8,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pins = JSON.parse(
   readFileSync(resolve(root, ".github/upstream-pins.json"), "utf8"),
 );
+const rimeIcePin = JSON.parse(
+  readFileSync(resolve(root, "resources/rime-ice/pin.json"), "utf8"),
+);
 
 const token = process.env.GITHUB_TOKEN;
 const headers = {
@@ -60,6 +63,48 @@ for (const client of pins.clients) {
       `default_branch=${upstreamRepo.default_branch}`,
   );
 }
+
+// rime-ice keeps a legacy rolling "nightly" release next to its dated stable
+// releases, and /releases/latest can return that nightly tag. Pick the newest
+// dated, non-prerelease release explicitly instead.
+const rimeIceReleases = await api(`/repos/iDvel/rime-ice/releases?per_page=100`);
+const latestRimeIce = rimeIceReleases
+  .filter(
+    (release) =>
+      !release.draft &&
+      !release.prerelease &&
+      /^\d{4}\.\d{2}\.\d{2}$/.test(release.tag_name),
+  )
+  .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
+if (!latestRimeIce) {
+  throw new Error("No dated stable release found for iDvel/rime-ice");
+}
+const rimeIceUpToDate = latestRimeIce.tag_name === rimeIcePin.version;
+const tagRef = await api(`/repos/iDvel/rime-ice/git/ref/tags/${rimeIcePin.version}`);
+let tagCommit = tagRef.object?.sha;
+if (tagRef.object?.type === "tag") {
+  const annotated = await api(`/repos/iDvel/rime-ice/git/tags/${tagRef.object.sha}`);
+  tagCommit = annotated.object?.sha;
+}
+if (tagCommit && tagCommit !== rimeIcePin.upstream.commit) {
+  console.error(
+    `rime-ice: pinned commit ${rimeIcePin.upstream.commit} does not match tag ${rimeIcePin.version} (${tagCommit})`,
+  );
+  process.exitCode = 1;
+}
+
+lines.push(
+  "",
+  "| 输入方案资源 | 当前固定版本 | 上游最新发布 | 状态 |",
+  "| --- | --- | --- | --- |",
+  `| 雾凇拼音 (iDvel/rime-ice) | \`${rimeIcePin.version}\` | [\`${latestRimeIce.tag_name}\`](${latestRimeIce.html_url}) | ${
+    rimeIceUpToDate ? "已是最新" : "发现新发布"
+  } |`,
+);
+console.log(
+  `rime-ice: pinned=${rimeIcePin.version} latest=${latestRimeIce.tag_name} ` +
+    `commit=${rimeIcePin.upstream.commit.slice(0, 12)}`,
+);
 
 const summary = `${lines.join("\n")}\n`;
 if (process.env.GITHUB_STEP_SUMMARY) {

@@ -19,16 +19,16 @@
 | 13 | 建立初始化和构建脚本 | 已完成 | bootstrap/remotes/pins/build helpers |
 | 14 | 建立上游更新脚本 | 已完成 | 仅准备分支，不自动合并/推送 |
 | 15 | 建立 GitHub Actions 工作流 | 已完成 | 完整性和三端构建、安全、草稿发布 |
-| 16 | 验证 Weasel 原版构建 | 已完成 | CI run `52229807324` 构建通过；另在 Windows 11 实机完成 librime 1.19.0 本地构建、NSIS 打包、固定签名、安装、TSF 输入（`nihao`→`你好`）、卸载和官方 0.18.0 恢复；signed CI `52324039182` 通过，其签名安装包已在 Windows 11 实机完成同样的安装/TSF/卸载/恢复复验；SmartScreen UI 与独立 RimeFlow 标识共存待验证 |
-| 17 | 验证 Squirrel 原版构建 | 已完成 | CI run `52231722879` 构建通过；另在本地 Xcode 27.3 完成固定签名 universal 构建、PKG 校验、隔离部署和独立 `RimeFlow.app` 系统安装；独立标识 signed CI `52329148171` 通过并产出 `RimeFlow-1.1.2.pkg`（54,795,514 bytes，SHA-256 `0d8fb1af...`）；输入源启用需注销/重新登录后验收 |
+| 16 | 验证 Weasel 原版构建 | 已完成 | CI run `52229807324` 构建通过；另在 Windows 11 实机完成 librime 1.19.0 本地构建、NSIS 打包、固定签名、安装、TSF 输入（`nihao`→`你好`）、卸载和官方 0.18.0 恢复；signed CI `52324039182` 通过，其签名安装包已在 Windows 11 实机完成同样的安装/TSF/卸载/恢复复验；品牌图标签名包（CI `52464474667`）已覆盖安装并在交互会话 1 复验 `nihao`→`你好` 与内置图标资源；带 MOTW 的 SmartScreen 交互、重启后 TSF 持久化、托盘/任务栏可见截图与独立 RimeFlow 标识共存待验证 |
+| 17 | 验证 Squirrel 原版构建 | 已完成 | CI run `52231722879` 构建通过；另在本地 Xcode 27.3 完成固定签名 universal 构建、PKG 校验、隔离部署和独立 `RimeFlow.app` 系统安装；独立标识 signed CI `52329148171` 通过；品牌图标签名包 CI `52466292438` 产出的 `RimeFlow-1.1.2.pkg` 已系统安装，并在内建屏 TextEdit 中与官方 Squirrel 分别完成 `nihao`→`你好`；干净注销重登后 TIS/系统设置仍保留输入源，首次真实按键时按需自动拉起并通过输入与共存复测；安装收尾首次使用仍需手动注册/拉起，全新安装首次自动注册与 Gatekeeper/TCC/Keychain 继承待验证 |
 | 18 | 验证 Trime 原版构建 | 已完成 | CI run `52230578638`：librime 1.19.0 + 调试链接兼容、4 个 ABI Debug APK 构建通过；真机运行未测 |
-| 19 | 验证 Trime 九宫格及全键盘 | 部分完成 | 全键盘 preset 已确认并存在于 APK；官方标签无九宫格，运行时未测 |
+| 19 | 验证 Trime 九宫格及全键盘 | 部分完成 | 全键盘 preset 已确认；官方标签无九宫格，RimeFlow 适配的 `rimeflow_t9` 已实现并在 Android 15 模拟器完成基础输入、预编辑拼音化与候选上屏验证；真机与其他 ABI 待测 |
 | 20 | 分析设置页面及扩展入口 | 已完成 | 三端入口和原生技术体系已记录 |
 | 21 | 分析各平台剪贴板能力 | 已完成 | API、限制和现有实现已记录 |
 | 22 | 分析后台服务及生命周期 | 已完成 | Windows/macOS/Android 生命周期约束已记录 |
 | 23 | 验证 librime 版本及词库合并兼容性 | 部分完成 | 三端已统一 librime 1.19.0 同一 commit；跨端实际合并仍待 Phase 3 测试 |
 | 24 | 验证 Rust FFI/JNI 接入方案 | 部分完成 | 最小 C ABI 与测试已建；macOS arm64/x86_64 通用 `.a`/`.dylib` 已构建，本地 Swift arm64 运行态（静态/动态）与 x86_64 链接通过；CI `macos-ffi`（run `52329585724`，`macos-15-intel`）通过（x86_64 运行态 + arm64 交叉链接）；Squirrel 工程集成与 Android JNI 待 Phase 1/2 |
-| 25 | 验证无商业签名安装/运行 | 部分完成 | macOS 生产证书、Secrets、独立钥匙串、DR 稳定性、本地签名构建、signed CI `52251136673`、`RimeFlow.app` 系统安装均通过；Windows 生产证书、Secrets、固定签名、签名安装、TSF 输入与恢复已完成，signed CI `52324039182` 通过且 CI 产物已实机复验；macOS 输入源启用/升级权限继承、Windows SmartScreen/重启持久化、Android Release 签名仍待验证 |
+| 25 | 验证无商业签名安装/运行 | 部分完成 | macOS 生产证书、Secrets、独立钥匙串、DR 稳定性、本地签名构建、signed CI、品牌图标签名包系统安装与干净注销重登回归均通过；Windows 生产证书、Secrets、固定签名、签名安装、TSF 输入与恢复已完成，signed CI 与品牌图标签名包产物均已实机验证；macOS 全新安装首次自动注册、Gatekeeper 图形提示/升级权限继承，Windows 带 MOTW 的 SmartScreen 交互/重启持久化/托盘可见图标，以及 Android Release 签名仍待验证 |
 | 26 | 分析共存及迁移方案 | 部分完成 | macOS 已实现独立 Bundle/Input Source/连接名/数据目录，`RimeFlow.app` 已与官方 Squirrel 共存安装在系统目录；Windows 独立 CLSID/GUID、Android applicationId、配置迁移和升级/卸载完善仍未完成 |
 | 27 | 建立完整项目文档 | 已完成 | `docs/` 及根文档 |
 | 28 | 建立 AGENTS.md | 已完成 | 包含安全、依赖和禁止批量删除规范 |
@@ -87,7 +87,7 @@
 - 文本同步、去重、回环、旧消息、并发、过期、离线恢复测试。
 - 服务端 1 核 1 GB / 2 核 2 GB 压测与资源报告。
 - 原版输入能力、候选延迟和安装/卸载回归。
-- Windows 固定自签名已完成接入、本地与 signed CI 验证，CI 产物已在实机复验；完成 macOS 重新登录后的输入源启用、系统信任/签名安装说明和更新后的权限继承验证；Android Release 签名未接入前不得发布正式版本。
+- Windows 固定自签名已完成接入、本地与 signed CI 验证，CI 产物已在实机复验；macOS 输入源启用、系统设置可见及干净注销重登回归已通过，继续完成全新安装首次自动注册、系统信任/签名安装说明和更新后的权限继承验证；Android Release 签名未接入前不得发布正式版本。
 
 ## Phase 2：Android 接入
 
@@ -132,5 +132,14 @@
 - Phase 1：服务端、Rust 公共核心已完成并通过测试；Android 侧接入完成（提前到 Phase 2 范围）；
   macOS/Windows 桌面客户端接入尚未完成。
 - Phase 2：Android JNI、配对、WebSocket 同步、剪贴板历史与自动写入已在模拟器验证；
-  Trime 原版输入体验、全 ABI 构建、断网/重连真机复测待办。
+  RimeFlow 九键输入与预编辑拼音化已在模拟器验证；中文分段选词等更深交互、全 ABI 构建、
+  断网/重连真机复测待办。
+- 安装/卸载硬化（2026-12-29 补录）：Windows 新增 `uninstall-windows.ps1`、修复
+  `install.nsi` 残留问题并让 NSIS 在打包期签名卸载器；新固定签名包
+  `weasel-0.18.0.4.a0e70af-installer.exe`（SHA-256 `aefbb91d…`）完成升级→卸载→重装
+  与交互会话 `nihao`→「你好」完整回归（用户数据/词库哈希保持）。macOS 移除强制注销、
+  修复 `postinstall` 注册/启用重试并新增 `uninstall-macos.sh`，新固定签名
+  `RimeFlow-1.1.2.pkg`（SHA-256 `4b883e1f…`）完成静态/dry-run 校验；真实卸载→重装→
+  输入回归待用户回到 Mac 内建屏授权管理员后执行。详见 `desktop-validation-2026-12-29.md`
+  第 10 节与 `install-uninstall.md`。
 - 详细结果与风险见 [phase-1-2-report.md](phase-1-2-report.md)。

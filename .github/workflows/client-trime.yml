@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-26.04
     env:
       BUILD_ABI: "armeabi-v7a,arm64-v8a,x86,x86_64"
+      RIMEFLOW_RIME_ICE_DIR: ${{ github.workspace }}/build/resources/rime-ice
 
     steps:
       - name: Checkout repository and recursive submodules
@@ -30,6 +31,14 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: gradle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Prepare pinned rime-ice resource
+        run: node scripts/prepare-rime-ice.mjs --output "$GITHUB_WORKSPACE/build/resources/rime-ice"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4

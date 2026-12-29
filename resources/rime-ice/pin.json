@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "rime-ice",
+  "name": "雾凇拼音",
+  "version": "2026.06.30",
+  "channel": "stable",
+  "upstream": {
+    "repository": "https://github.com/iDvel/rime-ice",
+    "releaseTag": "2026.06.30",
+    "commit": "6810e8916d160498620a16fef2135956fecbd485",
+    "sourceArchive": "https://github.com/iDvel/rime-ice/archive/refs/tags/2026.06.30.tar.gz",
+    "releaseNotes": "https://github.com/iDvel/rime-ice/releases/tag/2026.06.30"
+  },
+  "asset": {
+    "name": "full.zip",
+    "url": "https://github.com/iDvel/rime-ice/releases/download/2026.06.30/full.zip",
+    "sizeBytes": 16050491,
+    "sha256": "675d23b070be00e1b800f9a6db033ef98f4493cd5b568ed8aa3b3541769c46ac"
+  },
+  "license": {
+    "spdx": "GPL-3.0-only",
+    "archivePath": "LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  "compatibility": {
+    "minimumLibrime": "1.16.0",
+    "testedLibrime": "1.19.0",
+    "requiredPlugins": [
+      "librime-lua"
+    ],
+    "optionalPlugins": [
+      "librime-octagram",
+      "librime-predict"
+    ],
+    "platforms": [
+      "macos",
+      "windows",
+      "android"
+    ]
+  },
+  "schemas": {
+    "default": "rime_ice",
+    "displayed": [
+      "rime_ice",
+      "rimeflow_t9",
+      "double_pinyin",
+      "double_pinyin_abc",
+      "double_pinyin_mspy",
+      "double_pinyin_sogou",
+      "double_pinyin_flypy",
+      "double_pinyin_ziguang",
+      "double_pinyin_jiajia"
+    ],
+    "androidDefault": [
+      "rime_ice",
+      "rimeflow_t9"
+    ]
+  },
+  "overlays": [
+    {
+      "id": "rimeflow-t9-adapter",
+      "file": "resources/rimeflow/rime-ice-overlay/rimeflow_t9.schema.yaml",
+      "description": "Derives a stock-librime T9 schema from upstream t9.schema.yaml without the Hamster-only t9_processor."
+    },
+    {
+      "id": "default-schema-list",
+      "description": "Replaces the upstream t9 entry in generated default.yaml with rimeflow_t9, leaving upstream source files untouched."
+    }
+  ],
+  "documentation": {
+    "credits": "licenses/rime-ice/CREDITS.md",
+    "sourceOffer": "licenses/rime-ice/SOURCE_OFFER.md",
+    "integration": "docs/rime-ice.md"
+  }
+}

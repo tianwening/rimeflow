@@ -113,9 +113,26 @@ try {
     exit 0
   }
 
+  $principal = New-Object Security.Principal.WindowsPrincipal(
+    [Security.Principal.WindowsIdentity]::GetCurrent()
+  )
+  if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "Installation requires an elevated PowerShell window (Run as Administrator)."
+  }
+
   $argList = if ($Silent) { @("/S", "/NORESTART") } else { @() }
   Write-Host "Launching installer: $installerPath"
-  $proc = Start-Process -FilePath $installerPath -ArgumentList $argList -Wait -PassThru
+  $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+  $startInfo.FileName = $installerPath
+  $startInfo.Arguments = ($argList -join " ")
+  $startInfo.WorkingDirectory = Split-Path -Parent $installerPath
+  $startInfo.UseShellExecute = $false
+  $startInfo.CreateNoWindow = $true
+  $proc = [System.Diagnostics.Process]::Start($startInfo)
+  if (-not $proc.WaitForExit(300000)) {
+    $proc.Kill()
+    throw "Installer timed out: $installerPath"
+  }
   if ($proc.ExitCode -ne 0) {
     throw "Installer exited with code $($proc.ExitCode)."
   }

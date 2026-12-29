@@ -165,22 +165,56 @@ if ($signingEnabled) {
   if ($binaryReportPath) { $signArgs.ReportPath = $binaryReportPath }
 
   & $signScript @signArgs
+  if ($LASTEXITCODE -ne 0) {
+    throw "Signing Weasel binaries failed with exit code $LASTEXITCODE."
+  }
+}
+
+$uninstallerSignScript = $null
+$savedSigningEnv = @{}
+if ($signingEnabled) {
+  $uninstallerSignScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "signing\sign-windows-uninstaller.ps1")).Path
+  $savedSigningEnv = @{
+    RIMEFLOW_SIGNING_THUMBPRINT = $env:RIMEFLOW_SIGNING_THUMBPRINT
+    RIMEFLOW_SIGNING_PFX = $env:RIMEFLOW_SIGNING_PFX
+    RIMEFLOW_SIGNING_PASSPHRASE_FILE = $env:RIMEFLOW_SIGNING_PASSPHRASE_FILE
+    RIMEFLOW_SIGNING_SIGNTOOL = $env:RIMEFLOW_SIGNING_SIGNTOOL
+    RIMEFLOW_SIGNING_PASSPHRASE = $env:RIMEFLOW_SIGNING_PASSPHRASE
+  }
+  $env:RIMEFLOW_SIGNING_THUMBPRINT = $ExpectedThumbprint
+  if ($PfxPath) { $env:RIMEFLOW_SIGNING_PFX = (Resolve-Path -LiteralPath $PfxPath).Path }
+  if ($PassphraseFile) { $env:RIMEFLOW_SIGNING_PASSPHRASE_FILE = (Resolve-Path -LiteralPath $PassphraseFile).Path }
+  if ($SigntoolPath) { $env:RIMEFLOW_SIGNING_SIGNTOOL = (Resolve-Path -LiteralPath $SigntoolPath).Path }
 }
 
 Push-Location -LiteralPath $root
 try {
   $rimeflowBuild = if ($env:RIMEFLOW_BUILD -eq "1") { "1" } else { "0" }
-  & $makensis `
-    "/DWEASEL_VERSION=$($buildInfo.version)" `
-    "/DWEASEL_BUILD=$($buildInfo.build)" `
-    "/DPRODUCT_VERSION=$($buildInfo.product_version)" `
-    "/DRIMEFLOW_BUILD=$rimeflowBuild" `
+  $makensisArgs = @(
+    "/DWEASEL_VERSION=$($buildInfo.version)",
+    "/DWEASEL_BUILD=$($buildInfo.build)",
+    "/DPRODUCT_VERSION=$($buildInfo.product_version)",
+    "/DRIMEFLOW_BUILD=$rimeflowBuild",
     "output\install.nsi"
+  )
+  if ($uninstallerSignScript) {
+    $makensisArgs = @("/DRIMEFLOW_UNINSTALLER_SIGN_SCRIPT=$uninstallerSignScript") + $makensisArgs
+  }
+  & $makensis @makensisArgs
   if ($LASTEXITCODE -ne 0) {
     throw "makensis failed with exit code $LASTEXITCODE."
   }
 } finally {
   Pop-Location
+  if ($signingEnabled) {
+    foreach ($name in $savedSigningEnv.Keys) {
+      if ($null -eq $savedSigningEnv[$name]) {
+        Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+      } else {
+        Set-Item -Path "Env:$name" -Value $savedSigningEnv[$name]
+      }
+    }
+  }
 }
 
 $installer = Join-Path $outputRoot "archives\weasel-$($buildInfo.product_version)-installer.exe"

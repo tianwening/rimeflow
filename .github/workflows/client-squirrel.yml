@@ -55,6 +55,7 @@ jobs:
       RIMEFLOW_BUILD: ${{ inputs.rimeflow_build && '1' || '0' }}
       RIMEFLOW_APP_NAME: ${{ inputs.rimeflow_build && 'RimeFlow' || 'Squirrel' }}
       RIMEFLOW_BUNDLE_ID: ${{ inputs.rimeflow_build && 'io.github.tianwening.inputmethod.RimeFlow' || 'im.rime.inputmethod.Squirrel' }}
+      RIMEFLOW_RIME_ICE_DIR: ${{ inputs.rimeflow_build && format('{0}/build/resources/rime-ice', github.workspace) || '' }}
     defaults:
       run:
         working-directory: clients/macos
@@ -65,6 +66,11 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+
+      - name: Prepare pinned rime-ice resource
+        if: inputs.rimeflow_build
+        working-directory: .
+        run: node scripts/prepare-rime-ice.mjs --output "$GITHUB_WORKSPACE/build/resources/rime-ice"
 
       - name: Detect macOS signing secrets
         id: signing
@@ -137,6 +143,19 @@ jobs:
           bash scripts/verify-macos-app.sh \
             "clients/macos/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app" \
             "${RIMEFLOW_BUNDLE_ID}"
+
+      - name: Validate bundled rime-ice profile
+        if: inputs.rimeflow_build
+        working-directory: .
+        run: |
+          set -euo pipefail
+          app="clients/macos/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
+          bash scripts/validate-rime-profile.sh \
+            --deployer "${app}/Contents/MacOS/rime_deployer" \
+            --shared-dir "${app}/Contents/SharedSupport" \
+            --mode none \
+            --expect rime_ice \
+            --expect rimeflow_t9
 
       - name: Verify stable self-signed app signature
         if: steps.signing.outputs.enabled == 'true'

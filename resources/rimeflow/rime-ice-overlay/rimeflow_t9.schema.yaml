@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Dvel and rime-ice contributors
+# SPDX-FileCopyrightText: 2026 RimeFlow contributors
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# RimeFlow-managed adapter for the upstream rime-ice t9 schema.
+# The upstream t9 schema targets Hamster/Yuanshu and expects a native
+# `t9_processor` that stock librime does not provide. The upstream dictionary,
+# algebra and digit mapping are kept intact; this adapter only replaces the
+# processor list so the standard speller/script_translator path can handle
+# digit input on stock librime and Trime.
+__include: t9.schema.yaml:/
+
+schema:
+  schema_id: rimeflow_t9
+  name: 雾凇九键
+  version: "2026.06.30+rimeflow.1"
+  author:
+    - Dvel
+    - "[morse.hsiao](https://github.com/imfuxiao)"
+    - RimeFlow contributors
+  description: |
+    RimeFlow 九键适配：基于雾凇拼音上游 t9 方案，适用于标准 librime。
+
+dependencies:
+  - rime_ice
+  - melt_eng
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+
+# Upstream t9 maps the idle 1 key to a Hamster-oriented ASCII symbol list.
+# RimeFlow keeps the composing-time 1 key (segment separator via key_binder in
+# t9.schema.yaml) and offers common Chinese punctuation in the idle state.
+punctuator:
+  half_shape:
+    "1": ["，", "。", "？", "！", "、", "：", "；", "……"]
