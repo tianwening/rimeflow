@@ -99,6 +99,26 @@ make package \
 - `DEV_ID` 与 `RIMEFLOW_SIGN_IDENTITY` 互斥；上游 Developer ID 路径保持不变。
 - 外层 `.pkg` 当前保持未签名；TCC 识别的是安装后的 `Squirrel.app`，其身份由固定证书决定。
 
+### 本地打包的非交互解锁（2026-12-29）
+
+`rimeflow-signing.keychain-db` 会在注销、睡眠和空闲超时后锁定。一旦锁定，
+`codesign --keychain` 会让 macOS 弹出钥匙串口令框；该弹窗属于挂起的签名请求，
+点「取消」不会结束它，本地打包会一直卡住（2026-12-29 实测，见
+`docs/desktop-validation-2026-12-29.md`）。
+
+`package/sign_app_self_signed` 现在会在签名前**非交互解锁**钥匙串，口令来源按顺序为：
+
+1. 环境变量 `RIMEFLOW_SIGN_KEYCHAIN_PASSWORD_FILE` 指向的口令文件；
+2. `~/.config/rimeflow/signing/macos/keychain.passphrase`；
+3. `~/.config/rimeflow/signing/macos/rimeflow-macos-signing.p12.passphrase`
+   （导入 `.p12` 时用的同一口令，也是创建该钥匙串时用的口令）。
+
+以上文件都不在仓库内，不要提交。三个来源都不可用时，脚本打印告警并继续，
+此时若钥匙串处于锁定状态仍会弹窗，需要手动 `security unlock-keychain` 后重跑。
+
+注意：`security unlock-keychain -p` 会把口令放进进程参数，本机其他进程在极短时间内
+可能从进程表看到它；口令文件本身同样按开发密钥对待，不要进仓库或日志。
+
 `client-squirrel.yml` 的规则：
 
 - `workflow_call`（草稿发布）默认 `require_signing=true`，缺少 Secrets 时直接失败，不静默降级；
