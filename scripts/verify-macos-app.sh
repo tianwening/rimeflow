@@ -33,7 +33,7 @@ case "${bundle_id}" in
   im.rime.inputmethod.Squirrel)
     expected_connection="Squirrel_Connection"
     ;;
-  io.github.tianwening.rimeflow.inputmethod)
+  io.github.tianwening.inputmethod.RimeFlow)
     expected_connection="RimeFlow_Connection"
     ;;
   *)
@@ -47,13 +47,18 @@ if [[ -n "${expected_connection}" ]]; then
     exit 1
   fi
 fi
-if [[ "${bundle_id}" == "io.github.tianwening.rimeflow.inputmethod" ]]; then
-  for key in SUFeedURL SUPublicEDKey; do
-    if plutil -extract "${key}" raw -o - "${plist}" >/dev/null 2>&1; then
-      echo "error: RimeFlow build must not retain upstream Sparkle key ${key}" >&2
-      exit 1
-    fi
-  done
+if [[ "${bundle_id}" == "io.github.tianwening.inputmethod.RimeFlow" ]]; then
+  expected_feed="https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml"
+  feed_url="$(plutil -extract SUFeedURL raw -o - "${plist}" 2>/dev/null || true)"
+  if [[ "${feed_url}" != "${expected_feed}" ]]; then
+    echo "error: RimeFlow SUFeedURL mismatch: got ${feed_url}, expected ${expected_feed}" >&2
+    exit 1
+  fi
+  public_key="$(plutil -extract SUPublicEDKey raw -o - "${plist}" 2>/dev/null || true)"
+  if [[ -z "${public_key}" || "${public_key}" == *"{{"* ]]; then
+    echo "error: RimeFlow SUPublicEDKey is missing or unresolved" >&2
+    exit 1
+  fi
 fi
 
 executable_name="$(plutil -extract CFBundleExecutable raw -o - "${plist}")"

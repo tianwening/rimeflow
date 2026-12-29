@@ -25,6 +25,8 @@ jobs:
 
   squirrel:
     uses: ./.github/workflows/client-squirrel.yml
+    with:
+      rimeflow_build: true
     secrets: inherit
 
   trime:
@@ -47,7 +49,7 @@ jobs:
       - name: Download Squirrel artifact
         uses: actions/download-artifact@v8
         with:
-          name: rimeflow-squirrel-signed
+          name: rimeflow-macos-signed
           path: dist/macos
 
       - name: Download Trime artifact
@@ -69,6 +71,7 @@ jobs:
             此版本由 Phase 0 骨架工作流生成，用于开发验证。
 
             - macOS 应用使用项目固定自签名证书（RimeFlow Stable Signing）签名；未使用 Apple Developer ID，也未公证，Gatekeeper 仍会提示。
+            - macOS 资产包含 `RimeFlow-*.pkg`、`.pkg.sha256` 与 Sparkle `appcast.xml`；草稿/预发布不会出现在 `releases/latest`，发布正式 Release 后生效。
             - Windows 安装包使用 `RimeFlow Stable Signing` 固定自签名证书，签名身份跨构建稳定；未使用商业证书，SmartScreen 仍可能提示。
             - Android 仍为 Debug 调试验证产物，尚未接入 RimeFlow Release Keystore。
             - 此发布保持为草稿，不会自动公开。

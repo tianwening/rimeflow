@@ -459,3 +459,32 @@ macOS 侧：
   比 `defaults read com.apple.HIToolbox AppleEnabledInputSources` 可靠（后者不含
   `Squirrel.Hans`）。
 - 候选窗口用 `CGWindowListCopyWindowInfo` 观察（owner 显示为「鼠须管」）。
+
+---
+
+## 8. 2026-12-29 macOS 根因修复与共存复测（通过）
+
+- **根因 1（Bundle ID 缺少 `.inputmethod.`）**：本机 macOS 27.3（`26C62`）的
+  `/System/Library/Frameworks/InputMethodKit.framework/Resources/imklaunchagent` 包含字面
+  子串 `.inputmethod.`。旧标识 `io.github.tianwening.rimeflow.inputmethod` 仅以
+  `.inputmethod` 结尾，导致 `TISRegisterInputSource` 虽返回 `0` 却静默未注册。统一改为
+  `io.github.tianwening.inputmethod.RimeFlow`（`.Hans` / `.Hant`）后，在保持
+  `flags=0x0(none)` 固定自签名、未公证的前提下立即注册出全部 3 条输入源。
+- **根因 2（系统级缓存需 `root` 注册）**：macOS 27 的系统设置与沙盒应用读取
+  `/System/Library/Caches/com.apple.IntlDataCache.le.kbdx`。此前 `postinstall` 仅以登录
+  用户调用 `TISRegisterInputSource`，只刷新了用户级缓存。以 `root` 执行
+  `TISRegisterInputSource` 后，系统级缓存立即更新（`139864` → `140572` bytes），系统设置
+  可添加「流韵输入法」。已同步在 `clients/macos/sources/InputSource.swift`（`getuid() == 0`
+  时跳过 `enabledModes()` 早退并打印状态码）和 `clients/macos/scripts/postinstall` 中补齐
+  root 级注册。
+- **内建屏 TextEdit 实测（`builtin=true`）**：
+  - `io.github.tianwening.inputmethod.RimeFlow.Hans`（PID `23524`）：候选窗
+    `owner=流韵输入法 layer=2147483628 X=-1327 Y=239 W=65 H=140`，提交 `你好`（长度 2）。
+  - `im.rime.inputmethod.Squirrel.Hans`（PID `851`）：候选窗
+    `owner=鼠须管 layer=2147483628 X=-1327 Y=239 W=68 H=308`，提交 `你好`（长度 2）。
+- **其他记录**：
+  - `rime.rimeflow.ERROR` 存在非阻塞提示 `missing input schema: quick5`。
+  - 首次手动拉起 `RimeFlow.app` 前，`imklaunchagent` 曾报 `LaunchInputMethod() Error, status=-50`；
+    拉起后运行正常。
+  - 开发者钥匙串 `~/Library/Keychains/rimeflow-signing.keychain-db` 已重建并通过锁死/解锁及
+    签名探针校验；普通终端用户不需要任何钥匙串操作。

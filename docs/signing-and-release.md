@@ -177,6 +177,13 @@ Android 构建签名接入待完成：
   官方 `/Library/Input Methods/Squirrel.app` 仍保留。TIS 列表尚未出现 RimeFlow，原因是 SIP
   不允许从脚本强制重启输入源服务，**输入源启用与真实输入需用户注销并重新登录后验证**；
   当前不能标记为已通过。
+- **2026-12-29 修复与复测通过**：原 Bundle ID `io.github.tianwening.rimeflow.inputmethod`
+  缺少 `.inputmethod.` 中间段，已被修正为 `io.github.tianwening.inputmethod.RimeFlow`
+  （`RimeFlow-1.1.2.pkg` 56,359,614 bytes，SHA-256
+  `214175ff3392dbc6b2b9cfa665858a88b7d70924cbd7062f9e0226e6572e5f6d`，应用 CDHash
+  `83bfbfcebd37b3c948effaa3edf3444e598acbe5`）；以 `root` 调用 `TISRegisterInputSource`
+  刷新系统级缓存后，在保持 `flags=0x0(none)` 固定自签名、未公证的前提下，已在 MacBook
+  内建屏 TextEdit 中与官方 `Squirrel.app` 共存通过 `nihao` → `你好` 实测。
 
 ### 3.3 共存标识
 
@@ -191,13 +198,15 @@ Android 构建签名接入待完成：
 `RIMEFLOW_BUILD=1` 已提供独立 RimeFlow 标识，默认上游构建不受影响：
 
 - 应用/安装路径：`RimeFlow.app`（`/Library/Input Methods/RimeFlow.app`）
-- Bundle ID：`io.github.tianwening.rimeflow.inputmethod`
-- 输入源：`io.github.tianwening.rimeflow.inputmethod.Hans` / `.Hant`
+- Bundle ID：`io.github.tianwening.inputmethod.RimeFlow`
+- 输入源：`io.github.tianwening.inputmethod.RimeFlow.Hans` / `.Hant`
 - IMK 连接名：`RimeFlow_Connection`
 - 用户目录：`~/Library/RimeFlow`
 - 日志目录：临时目录下 `rimeflow`
 - Rime traits：`RimeFlow` / `流韵输入法` / `rime.rimeflow`
-- 更新：移除上游 Sparkle Feed/公钥，禁用自动检查并隐藏更新菜单
+- 更新：不携带上游 Sparkle Feed/公钥；使用自有 `SUFeedURL`
+  （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）及
+  RimeFlow 专用 EdDSA 公钥，启用应用内更新和 `SUEnableInstallerLauncherService`
 - 本地化：`RimeFlow`、`流韵输入法`、`流韻輸入法` 及对应简繁输入源名称
 - PKG 安装脚本：打包时写入 `app_name="RimeFlow"`，不会回退到或终止 `Squirrel.app`
 
@@ -205,6 +214,22 @@ Android 构建签名接入待完成：
 RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。系统目录安装已完成，但输入源启用
 仍需注销/重新登录后验证；从 `~/Library/Rime` 到 `~/Library/RimeFlow` 的可选配置迁移工具
 尚未实现。
+
+### 3.4 更新渠道
+
+- **应用内更新（Sparkle）**：`RimeFlow.app` 内置 `Sparkle.framework`，读取 Release 资产
+  `appcast.xml` 并用 `Info.plist` 中的 `SUPublicEDKey` 验证 `sparkle:edSignature`。
+  `clients/macos/package/make_archive` 在 `RIMEFLOW_BUILD=1` 且提供
+  `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时生成带签名的 `appcast.xml` 与 `.pkg.sha256`；
+  CI 从 Secret `SPARKLE_EDDSA_PRIVATE_KEY` 读取私钥并在步骤结束删除临时文件。
+- **命令行安装/更新**：`scripts/install-macos.sh` 支持最新稳定 Release、`--tag` 与本地
+  `--pkg`（含 `--dry-run`）。脚本校验 `.pkg.sha256` 后执行
+  `sudo installer -pkg ... -target /`，随后校验已安装应用的 Bundle ID、固定证书 DR 与
+  `codesign --verify --deep --strict`，不触碰 `~/Library/RimeFlow`。
+- **验证边界**：2026-12-29 已在本地生成 EdDSA 密钥对并写入 GitHub Secret；`RimeFlow.app`
+  内嵌公钥与私钥推导公钥一致；`appcast.xml` 的 EdDSA 签名已由 `sign_update --verify` 与
+  CryptoKit 双重验证，`install-macos.sh --pkg ... --dry-run` 校验 SHA-256 通过。实际从
+  GitHub Release 下载安装以及 Sparkle 跨版本应用内升级仍需在发布正式 Release 后实测。
 
 ## 4. Windows
 

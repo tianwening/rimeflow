@@ -166,38 +166,58 @@ export RIMEFLOW_BUILD=1
 
 该模式生成 `RimeFlow.app` 和 `package/RimeFlow-*.pkg`，使用：
 
-- Bundle ID：`io.github.tianwening.rimeflow.inputmethod`
-- 输入源：`io.github.tianwening.rimeflow.inputmethod.Hans` / `.Hant`
+- Bundle ID：`io.github.tianwening.inputmethod.RimeFlow`
+- 输入源：`io.github.tianwening.inputmethod.RimeFlow.Hans` / `.Hant`
 - IMK 连接名：`RimeFlow_Connection`
 - 用户目录：`~/Library/RimeFlow`（不会读取或写入 `~/Library/Rime`）
 - 日志目录：临时目录下的 `rimeflow`
 - Rime `distribution_code_name` / `app_name`：`RimeFlow` / `rime.rimeflow`
 
 该模式使用独立的 `resources/Info-RimeFlow.plist` 与 `resources/rimeflow/InfoPlist.xcstrings`，
-不携带上游 Sparkle Feed/公钥，并隐藏更新菜单。构建仍保留上游 Squirrel 源码归属和
-LICENSE；图标与部分上游资源仍是占位状态，正式发布前需完成品牌资源替换。
+不携带上游 Sparkle Feed/公钥，而是使用 RimeFlow 自己的 `SUFeedURL`
+（`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）和专用
+EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；图标与部分上游资源仍是占位
+状态，正式发布前需完成品牌资源替换。
 
 固定自签名构建：
 
 ```sh
 export RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing"
 export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain-db"
+export RIMEFLOW_SPARKLE_EDDSA_KEY_FILE="$HOME/.config/rimeflow/signing/macos/sparkle_ed25519_private.key"
 ./action-build.sh archive
 ```
 
 没有 `DEV_ID` 且未设置 `RIMEFLOW_SIGN_IDENTITY` 时生成 ad-hoc/未公证的验证包；
 不要把它当成正式发布包。外层 `.pkg` 当前保持未签名，内部应用使用固定自签名身份。
 上游模式的 `make_archive` 在没有 Sparkle EdDSA 私钥时会跳过 Appcast 签名；RimeFlow 模式
-不生成上游 Appcast，这是验证构建的预期行为。
+在设置 `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时生成 `.pkg.sha256` 和 `appcast.xml`。
+
+命令行安装/更新（下载最新稳定 Release、校验 SHA-256、调用系统安装器）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tianwening/rimeflow/main/scripts/install-macos.sh | bash
+# 指定版本或使用本地包预检
+bash scripts/install-macos.sh --tag v1.1.2
+bash scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.1.2.pkg --dry-run
+```
+
+应用内更新使用 Sparkle 2：`appcast.xml` 作为 Release 资产随版本发布；`SUPublicEDKey`
+固定为 RimeFlow 专用 EdDSA 公钥，签名私钥只保存在本地安全文件和 GitHub Secret
+`SPARKLE_EDDSA_PRIVATE_KEY`。`releases/latest/download/appcast.xml` 只对已发布的正式 Release
+生效，草稿或预发布版本不会出现在 `latest` 路径。
 
 证书生成、独立钥匙串导入、CI Secrets 与 TCC/钥匙串边界见
 [签名与发布](signing-and-release.md) 和 `scripts/signing/README.md`。
 包输出位于 `clients/macos/package/Squirrel*.pkg` 或 `RimeFlow*.pkg`。
 
-2026-12-28 已将 `RimeFlow-1.1.2.pkg` 安装到 `/Library/Input Methods/RimeFlow.app`，
-并验证系统回执、固定签名和与官方 `Squirrel.app` 共存。macOS 会缓存 TIS 输入源列表，
-SIP 下不能由脚本强制重启 `TextInputMenuAgent`；安装后需注销并重新登录，再启用 RimeFlow
-输入源并做真实输入测试。不要用关闭 SIP 或 Gatekeeper 的方式绕过刷新。
+Bundle ID 必须包含字面子串 `.inputmethod.`（本机 macOS 27.3 的 `imklaunchagent` 会检查该
+标识），不能以 `.inputmethod` 结尾。`postinstall` 在以 `root` 运行时会先调用一次
+`--register-input-source`（内部跳过 `enabledModes()` 早退），以便立即刷新
+`/System/Library/Caches/com.apple.IntlDataCache.le*`；2026-12-29 已在 macOS 27.3 上实测
+固定自签名、未公证构建可正常注册，并与官方 `Squirrel.app` 共存完成 `nihao` → `你好`
+输入验证。若某些环境里系统设置仍未刷新，重启系统设置或注销重登即可。不要用关闭 SIP 或
+Gatekeeper 的方式绕过刷新。
 
 Squirrel 1.1.2 的 `package/add_data_files` 会把缺失的 plum 文件写入
 `Squirrel.xcodeproj/project.pbxproj`。Fork 已回补上游重复对象 ID 清理，并把新对象 ID
@@ -209,7 +229,7 @@ Squirrel 1.1.2 的 `package/add_data_files` 会把缺失的 plum 文件写入
 ```sh
 sh scripts/verify-macos-app.sh \
   clients/macos/build/Build/Products/Release/RimeFlow.app \
-  io.github.tianwening.rimeflow.inputmethod
+  io.github.tianwening.inputmethod.RimeFlow
 sh scripts/verify-macos-ffi.sh
 ```
 
