@@ -12,7 +12,7 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 
 ### 当前状态
 
-当前处于 **Phase 0：项目初始化及技术验证**。
+当前处于 **Phase 1 / Phase 2 同步能力落地与验证阶段**（Phase 0 基础验证已完成）。
 
 - 已创建主仓库与三个独立 Fork，并通过 Git Submodule 固定上游发布版本。
 - 三端已统一锁定官方 librime `1.19.0`（commit `49c36d6d1b63...`），并在统一版本上完成
@@ -24,10 +24,34 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   Sparkle 更新源；已完成固定签名 universal PKG、本地化、安装脚本、隔离 Rime 部署和
   `/Library/Input Methods/RimeFlow.app` 系统安装。输入源列表需注销并重新登录后刷新，
   启用 RimeFlow 输入源与真实输入仍待验收。
-- 已初始化 `rimeflow-protocol`、`rimeflow-sync-core` 和 Hono 服务端骨架。
-- Rust Sync Core 已可构建 macOS arm64/x86_64 通用 `.a`/`.dylib`；Swift 探针完成 arm64
-  静态/动态运行态与 x86_64 链接验证，动态库使用 `@rpath` 安装名。尚未接入 Squirrel 工程，
-  Android JNI 仍待完成。
+- `rimeflow-protocol`、`rimeflow-sync-core` 与 Hono/SQLite 服务端已实现协议 v1：
+  设备注册、一次性邀请配对、设备列表/撤销、端到端加密信封、离线队列、ACK 游标和
+  WebSocket 实时转发。群主通过 `MemberCertificate`（Ed25519 签名）为成员设备签发并校验
+  成员证书，服务端在配对确认、设备列表与持久化中记录 `member_cert` 并执行 `owner_only`
+  权限校验（仅群主可创建邀请、确认加入请求与撤销设备）。
+- Rust Sync Core 提供状态机 C ABI（`rimeflow_client_*`）与 Android JNI；已可构建
+  macOS arm64/x86_64 通用 `.a`/`.dylib`，Swift 探针完成 arm64 静态/动态运行态与 x86_64
+  链接验证，动态库使用 `@rpath` 安装名。`packages` 的 `cargo fmt`、`cargo clippy -D warnings`、
+  `cargo test` 及 `server` 的 `typecheck`、测试与构建均已通过。
+- Android 已接入 JNI、ZXing 扫码配对与同步界面。P1-A 安全加固已完成：敏感同步状态
+  （身份私钥、token、`ClientState`、配对邀请与加入尝试）迁移到 Android Keystore 加密存储
+  （AES-GCM；API 21–22 采用 Keystore RSA 包裹 AES 密钥的兼容路径），云备份与设备迁移明确
+  排除这些凭据；Release 禁用 `usesCleartextTraffic`，仅 Debug 构建允许明文开发调试。
+  针对 `armeabi-v7a` 等 32 位 Android（API < 24）的 librime-lua `fseeko`/`ftello` 编译冲突，
+  已在不修改 librime 核心源码的前提下于 `Rime.cmake` 为该目标追加 `_FILE_OFFSET_BITS=32`。
+  `spotlessApply`、`RimeFlowStoreTest` 单元测试与 `arm64-v8a` Debug APK 构建已实测通过。
+- macOS 已新增 `RimeFlowSyncCore` / `RimeFlowSyncManager` / `RimeFlowSyncStore` /
+  `RimeFlowSyncUI` 并接入 Squirrel 菜单「RimeFlow 同步」与启动/部署生命周期：使用
+  Keychain 持久化 `ClientState`，`URLSession`/`URLSessionWebSocketTask` 负责 HTTP、重连、
+  pending 拉取与 ACK，`NSPasteboard.changeCount` 低频轮询和加解密均在独立工作队列执行，
+  不进入 IMK 输入线程；子菜单提供添加设备（二维码/配对链接与公钥核对）、设备列表与撤销、
+  剪贴板历史、自动写入开关（默认关闭）和状态/重连入口。完整 Xcode 应用打包与真机 IMK
+  回归本机受工具链限制尚未完成，需在具备完整 Xcode 的环境复验。
+- Windows 侧已准备同步服务草稿文件（WinHTTP/WebSocket、DPAPI、剪贴板监听与托盘入口设想），
+  但尚未接入 `WeaselServer` 工程与托盘菜单、未编译验证；Windows 主机当前离线，P0-B 顺延到
+  下次开机后继续实施与联测。
+- `scripts/pair-desktop.py` 可为桌面端配对生成二维码/配对链接（依赖 `qrcode` 等，见
+  `scripts/pair-desktop-requirements.txt`）。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
 - 已提供 macOS/Windows/Android 固定自签名身份工具；macOS 采用与 SayMint 相同的固定证书
   方案，已完成真实 Squirrel.app 重签、DR 稳定性、完整签名构建和 signed CI
@@ -38,7 +62,9 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   Android Release 签名接入待完成。
 - 同步采用本地优先、自托管盲中继设计：跨互联网实时同步可使用用户自己的 VPS、NAS 或家庭
   服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
-- **尚未实现**设备配对、加密、WebSocket 同步、剪贴板同步或词库同步业务。
+- Phase 1/2 的配对、加密、WebSocket 同步、剪贴板历史、防回环与撤销主链路已在核心、服务端
+  与 Android 自动化测试中覆盖；三端跨设备实机联调、Windows 客户端接入、Phase 3 词库同步
+  （含 `librime 1.19.0 .userdb.txt` 快照交叉合并）仍待完成。
 - Windows/Android 构建物仍用于验证上游原版构建；macOS 独立标识包已安装但还需重新登录后
   验证输入源启用与升级，Windows 独立标识共存/SmartScreen 与重启持久化仍待验证
   （Windows 主机 2026-12-28 夜间关机，待下次开机补验）。任何 Phase 0 构建物都不得作为
@@ -90,7 +116,8 @@ docker compose config
 docker compose up --build
 ```
 
-服务端当前仅提供 `/healthz`、`/readyz` 和 `/api/v1/meta`；`/ws` 会明确返回未实现错误。
+服务端提供 `/healthz`、`/readyz`、`/api/v1/meta`、设备注册/列表/撤销、配对邀请与确认、
+消息提交/拉取/ACK、同步状态以及 `/ws` WebSocket（详见 [同步协议](docs/sync-protocol.md)）。
 
 ### 文档
 
@@ -134,7 +161,8 @@ encrypted clipboard and dictionary sync, private device pairing, and self-hostin
 
 ### Project Status
 
-The project is currently in **Phase 0: initialization and technical validation**.
+The project is currently in **Phase 1 / Phase 2 sync delivery and validation** (Phase 0
+foundation validation is complete).
 
 - The main repository and three upstream forks are created; client revisions are pinned
   as Git submodules.
@@ -149,10 +177,36 @@ The project is currently in **Phase 0: initialization and technical validation**
   deployment, and `/Library/Input Methods/RimeFlow.app` installation were verified while
   retaining the official Squirrel app. Input-source activation waits for the user to
   log out and back in.
-- Rust protocol/sync-core skeletons and a Hono/SQLite server skeleton exist. Universal
-  arm64/x86_64 macOS `.a`/`.dylib` artifacts build with an `@rpath` install name; a Swift
-  probe runs the arm64 static/dynamic C ABI and links both architectures. Full Squirrel
-  integration and Android JNI remain pending.
+- `rimeflow-protocol`, `rimeflow-sync-core`, and the Hono/SQLite server implement protocol
+  v1: device registration, one-time invite pairing, device listing/revocation, E2E
+  encrypted envelopes, offline queues, ACK cursors, and WebSocket relay. The group owner
+  issues and verifies Ed25519 `MemberCertificate`s for joining devices; the server persists
+  `member_cert`, returns it in device listings, and enforces `owner_only` for invite
+  creation, pairing confirmation, and device revocation.
+- Rust sync-core exposes a stateful C ABI (`rimeflow_client_*`) and Android JNI, and builds
+  universal macOS arm64/x86_64 `.a`/`.dylib` artifacts with an `@rpath` install name. Rust
+  `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, plus server typecheck/tests/build
+  pass in this iteration.
+- Android integrates JNI, ZXing QR pairing, and sync UI. P1-A hardening migrates sensitive
+  sync state (identity keys, token, `ClientState`, pairing invite/attempt data) to Android
+  Keystore-encrypted storage (AES-GCM, with an RSA-wrapped AES fallback on API 21–22), excludes
+  those credentials from cloud backup and device transfer, and disables cleartext traffic in
+  Release builds (Debug-only manifest overlay for local development). A client-side
+  `_FILE_OFFSET_BITS=32` CMake option handles the 32-bit `armeabi-v7a` librime-lua
+  `fseeko`/`ftello` compile conflict without touching librime core. `spotlessApply`, the
+  `RimeFlowStoreTest` unit test, and the `arm64-v8a` Debug APK build pass locally; physical
+  device testing remains pending.
+- macOS adds `RimeFlowSyncCore` / `RimeFlowSyncManager` / `RimeFlowSyncStore` /
+  `RimeFlowSyncUI` wired into the Squirrel menu (“RimeFlow 同步”) and app lifecycle: Keychain
+  state persistence, `URLSession`/`URLSessionWebSocketTask` transport with reconnect,
+  pending fetch and ACK, and `NSPasteboard.changeCount` polling/decryption on a dedicated
+  worker queue off the IMK input thread. The submenu covers pairing (QR/link with public-key
+  approval), device list/revocation, clipboard history, default-off auto-write, and
+  status/reconnect. Full Xcode app packaging and live IMK regression remain unverified on
+  this machine due to the unavailable full Xcode toolchain.
+- Windows contains draft sync service files (WinHTTP/WebSocket, DPAPI, clipboard listener,
+  tray integration design) that are not yet wired into `WeaselServer`, compiled, or tested;
+  the Windows host is offline and P0-B resumes on next boot.
 - Docker Compose, repository scripts, and GitHub Actions workflows are present.
 - Stable self-signed identity tools exist for macOS, Windows, and Android. macOS uses a
   SayMint-style fixed certificate, passes signed Squirrel CI (`52251136673`), and has
@@ -164,7 +218,10 @@ The project is currently in **Phase 0: initialization and technical validation**
   signing remains pending.
 - Sync is designed local-first with a self-hosted blind relay (VPS, NAS, or home server);
   an official central cloud and raw keystroke upload are not required.
-- Pairing, encryption, clipboard sync, and dictionary sync are **not implemented yet**.
+- Pairing, encryption, WebSocket sync, clipboard history, loop suppression, and revocation
+  are implemented in the core, server, and Android client with automated test coverage.
+  Cross-device live testing, Windows client integration, and Phase 3 dictionary sync
+  (including `librime 1.19.0 .userdb.txt` snapshot cross-merge) remain pending.
 - Phase 0 build artifacts are validation outputs, not production releases. Windows and
   Android packages still validate upstream builds; the installed macOS package still needs
   a re-login for input-source activation, and Windows still needs SmartScreen, reboot, and

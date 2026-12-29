@@ -35,12 +35,40 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 5. A 调用 `GET /api/v1/pairing/requests?invite_id=...` 查看请求；确认前必须验证 `join_payload` 签名
    （`rimeflow_core_confirm_invite` 内部完成）。A 对
    `rimeflow-pair-confirm-v1\n{invite_id}\n{group_id}\n{inviter_device_id}\n{joiner_device_id}\n{inviter_ed25519_pub}\n{inviter_x25519_pub}\n{confirmed_at}` 签名生成 `confirm_payload`，调用
-   `POST /api/v1/pairing/requests/:request_id/confirm`。
-6. 服务端在事务内创建 B 的设备记录与访问令牌，消费该邀请。
-7. B 轮询 `GET /api/v1/pairing/requests/:request_id?secret=...`；`confirmed` 时一次性取得 `token`
-   与 `confirm_payload`，用 A 在邀请中的公钥验证签名并保存 `group_id`。令牌交付后再次轮询不再返回。
+   `POST /api/v1/pairing/requests/:request_id/confirm`，并在同一请求体中提交群主签发的 `member_cert`。
+6. 服务端在事务内创建 B 的设备记录与访问令牌、持久化 `member_cert` 并消费该邀请。
+7. B 轮询 `GET /api/v1/pairing/requests/:request_id?secret=...`；`confirmed` 时一次性取得 `token`、
+   `group_id` 与确认载荷，用 A 在邀请中的公钥验证确认签名；后续设备列表同步返回各设备的
+   `member_cert`，B 会用 A 的公钥校验成员证书后才会信任该设备。令牌交付后再次轮询不再返回。
 8. 未确认、过期、已消费邀请和跨组请求均被拒绝。`invite_secret` 会经 HTTPS 发送给服务端用于兑换邀请，
    因此它是一次性邀请凭证；不得作为长期密钥。低熵人工短码配对（PAKE）属于后续增强项。
+9. **群主权限与成员证书（`owner_only`）**：设备组创建者（`device_groups.owner_device_id`）是群主。
+   服务端仅允许群主创建配对邀请、确认/拒绝加入请求、撤销成员设备；普通成员调用这些接口返回
+   `403 {"error":"owner_only"}`。客户端状态机同样在 `prepare_create_invite`、
+   `prepare_confirm_request`、`prepare_revoke_device` 中校验群主身份并返回 `owner_only`。
+   桌面端/移动端在确认加入前必须展示并核对加入方 Ed25519 公钥（或指纹），由用户显式批准。
+
+### 3.1 MemberCertificate
+
+成员证书为 UTF-8 JSON（`MemberCertificate`，`packages/protocol`）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `version` | 协议版本，当前为 `1` |
+| `group_id` | 设备组 ID |
+| `owner_device_id` | 签发者（群主）设备 ID |
+| `device_id` | 成员设备 ID（须等于由 `ed25519_public_key` 推导的 `dev_...`） |
+| `ed25519_public_key` / `x25519_public_key` | 成员设备公钥（无填充 Base64URL） |
+| `issued_at_unix_ms` | 签发时间（毫秒） |
+| `signature` | 群主 Ed25519 对证书 transcript 的签名 |
+
+签名输入为：
+`rimeflow-member-cert-v1\n{group_id}\n{owner_device_id}\n{device_id}\n{ed25519_public_key}\n{x25519_public_key}\n{issued_at_unix_ms}`。
+
+校验（`verify_member_cert`）检查版本、`group_id`、签发者与成员设备 ID/公钥绑定、设备 ID 推导以及
+群主签名；群主自身以 `group_owner` 公钥固定，不需成员证书。服务端仅存储与下发证书字符串
+（确认接口限制 ≤ 16 KiB，非法值返回 `invalid_member_cert`），不持有群主私钥；证书在
+`GET /api/v1/devices` 中以 `member_cert` 字段返回，并随设备持久化。
 
 ## 4. 信封与签名
 
@@ -77,15 +105,15 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 | GET | `/healthz`、`/readyz` | 存活与 SQLite 就绪检查 |
 | GET | `/api/v1/meta` | `phase: "phase-1"`，能力声明 |
 | POST | `/api/v1/devices/register` | 创建新设备组与首台设备，返回 `token`/`group_id` |
-| GET | `/api/v1/devices` | 列出同组设备（含公钥与状态，不含令牌） |
+| GET | `/api/v1/devices` | 列出同组设备（含公钥、状态与 `member_cert`，不含令牌） |
 | PATCH | `/api/v1/devices/:id` | 修改显示名称 |
 | DELETE | `/api/v1/devices/:id` | 撤销同组其他设备：状态置 revoked、清理其消息、`group_epoch+1`、关闭其在线连接 |
-| POST | `/api/v1/pairing/invites` | 创建邀请 |
+| POST | `/api/v1/pairing/invites` | 创建邀请（仅群主；普通成员 `403 owner_only`） |
 | GET | `/api/v1/pairing/invites/:id` | 查询邀请状态与载荷 |
 | POST | `/api/v1/pairing/invites/:id/join` | 兑换邀请并创建待确认请求 |
 | GET | `/api/v1/pairing/requests?invite_id=` | 邀请方查看待确认请求（需鉴权） |
-| POST | `/api/v1/pairing/requests/:id/confirm` | 邀请方确认并创建加入设备 |
-| POST | `/api/v1/pairing/requests/:id/reject` | 邀请方拒绝 |
+| POST | `/api/v1/pairing/requests/:id/confirm` | 群主确认并创建加入设备，提交并持久化 `member_cert`（仅群主） |
+| POST | `/api/v1/pairing/requests/:id/reject` | 群主拒绝（仅群主） |
 | GET | `/api/v1/pairing/requests/:id?secret=` | 加入方轮询确认结果并一次性取回令牌 |
 | POST | `/api/v1/messages` | 提交加密信封；同一发送者重复 `message_id` 幂等返回原 `server_sequence` |
 | GET | `/api/v1/messages/pending?after=&limit=` | 拉取游标之后、未过期、目标为本人或组广播的他方消息 |
@@ -128,6 +156,20 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 ## 8. 平台接入与边界
 
 - 服务端无法解密 `ciphertext`；可见元数据为设备 ID、类型、长度、时间戳与路由。
-- 客户端本地持久化：Android 当前使用应用私有 `SharedPreferences`（含 token 与身份 JSON），
-  尚未接入 Android Keystore 包裹，属于 Phase 2 之后的安全加固项；不得在日志中输出这些值。
-- Windows/macOS 客户端接入尚未提交（见 `docs/phase-1-2-report.md`）；其目标 FFI 与本协议一致。
+- 客户端本地持久化：
+  - Android 使用 Android Keystore 加密存储敏感同步状态（AES-GCM；API 21–22 使用 Keystore RSA
+    包裹 AES 密钥后以 AES-GCM 加密），普通 `SharedPreferences` 仅保存非敏感开关与显示字段；
+    敏感凭据已从云备份与设备迁移规则中排除。Debug 构建允许明文 HTTP 用于本地调试，Release
+    禁用 `usesCleartextTraffic`（生产必须使用 HTTPS/WSS）。日志不得输出 token、私钥、邀请密钥
+    或剪贴板明文。
+  - macOS 使用 Keychain（`kSecClassGenericPassword`，独立 service 标识
+    `io.github.tianwening.rimeflow.sync`，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）
+    保存 `ClientState` JSON；HTTP/WSS 使用 `URLSession`/`URLSessionWebSocketTask`，剪贴板监听
+    使用 `NSPasteboard.general.changeCount` 低频轮询，二者均运行在独立工作队列，不阻塞 IMK
+    输入线程；自动写入默认关闭。
+  - Windows 草稿计划使用当前用户作用域 DPAPI（`CryptProtectData`/`CryptUnprotectData`）保存
+    `ClientState`，以 `AddClipboardFormatListener` + `WM_CLIPBOARDUPDATE` 与
+    `GetClipboardSequenceNumber` 防回环；该端尚未接入构建与验证。
+- 配对展示与公钥核对：桌面端配对以 `rimeflow://pair?invite_id=...&invite_secret=...&invite_payload=...&server_url=...`
+  链接/二维码传递一次性邀请；`scripts/pair-desktop.py` 可生成二维码或配对链接。Android 使用
+  ZXing 扫描该二维码并提交加入请求；群主端在确认前核对加入方 Ed25519 公钥并显式批准。

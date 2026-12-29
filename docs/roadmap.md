@@ -35,7 +35,7 @@
 | 29 | 建立开发任务清单 | 已完成 | 本文件 |
 | 30 | 输出技术验证及风险报告 | 已完成 | `docs/phase-0-report.md` |
 
-## Phase 1：桌面端剪贴板同步
+## Phase 1：桌面端剪贴板同步（进行中）
 
 目标：在 Windows 与 macOS 两个桌面上，通过自托管服务端完成从配对到加密、实时/离线、
 自动写入和原生 UI 的完整闭环。
@@ -89,7 +89,7 @@
 - 原版输入能力、候选延迟和安装/卸载回归。
 - Windows 固定自签名已完成接入、本地与 signed CI 验证，CI 产物已在实机复验；macOS 输入源启用、系统设置可见及干净注销重登回归已通过，继续完成全新安装首次自动注册、系统信任/签名安装说明和更新后的权限继承验证；Android Release 签名未接入前不得发布正式版本。
 
-## Phase 2：Android 接入
+## Phase 2：Android 接入（进行中）
 
 - Rust Core 的 Android ABI 构建、JNI 包装和安全存储适配。
 - Trime 配对、设备管理、设置页面和键盘状态入口。
@@ -126,14 +126,50 @@
 
 这些能力不得提前引入到 Phase 0/1 的复杂架构中。
 
-## 最新进度（2026-12-29）
+## 最新进度（2026-12-29 夜）
 
 - Phase 0：已完成初始化、仓库/子模块、上游原版构建与签名/FFI 验证（见 `phase-0-report.md`）。
-- Phase 1：服务端、Rust 公共核心已完成并通过测试；Android 侧接入完成（提前到 Phase 2 范围）；
-  macOS/Windows 桌面客户端接入尚未完成。
-- Phase 2：Android JNI、配对、WebSocket 同步、剪贴板历史与自动写入已在模拟器验证；
-  RimeFlow 九键输入与预编辑拼音化已在模拟器验证；中文分段选词等更深交互、全 ABI 构建、
-  断网/重连真机复测待办。
+- 主干基线 `f23f20f`：已完成群主 `MemberCertificate` 签发/校验、服务端 `owner_only` 权限与
+  `member_cert` 持久化、Android ZXing 扫码配对、`scripts/pair-desktop.py`。
+- 同步核心与服务端（**已实现并经自动化测试**）：Rust `rimeflow-protocol` / `rimeflow-sync-core`
+  已实现协议 v1 与 `SyncClient` 状态机 C ABI；`cargo fmt --check`、`cargo clippy -D warnings`、
+  `cargo test` 通过；服务端 `typecheck`、14 项测试与 `build` 通过，覆盖注册、配对、
+  `owner_only` / `member_cert`、消息去重/ACK、WebSocket 与撤销。
+- Android（P1-A + P2-B，**部分已实测**）：
+  - 已实现 Android Keystore 加密存储敏感同步状态（AES-GCM；API 21–22 使用 Keystore RSA
+    包裹 AES 密钥的兼容路径），并从云备份/设备迁移规则中排除；
+    旧版明文敏感键在初始化时迁移并清除。
+  - Release 默认 `usesCleartextTraffic="false"`，仅 Debug manifest overlay 允许明文本地调试。
+  - 针对 32 位 Android（API < 24）librime-lua `fseeko`/`ftello` 编译冲突，已在
+    `clients/android/app/src/main/jni/cmake/Rime.cmake` 为 `rime-lua-objs` 目标追加
+    `_FILE_OFFSET_BITS=32`（不修改 librime 核心源码）；实际 `armeabi-v7a` 构建尚待验证。
+  - 已实测通过：`./gradlew spotlessApply`、`:app:testDebugUnitTest --tests
+    'com.osfans.trime.rimeflow.RimeFlowStoreTest'`、`:app:assembleDebug
+    -Pandroid.injected.build.abi=arm64-v8a`（Debug APK 产物位于
+    `clients/android/app/build/outputs/apk/debug/`）。
+  - 未验证：真机 Keystore 加解密/备份排除回归、`armeabi-v7a` 实际编译、Release APK 签名与构建、
+    全 ABI 测试。
+- macOS（P0-A，**已实现代码并接入工程，运行态联调见下**）：
+  - 已新增 `RimeFlowSyncCore.swift` / `RimeFlowSyncManager.swift` / `RimeFlowSyncStore.swift` /
+    `RimeFlowSyncUI.swift` 并加入 `Squirrel.xcodeproj` 与 `Copy RimeFlow sync core` 构建阶段；
+    `SquirrelInputController.menu()` 增加「RimeFlow 同步」子菜单；`Main.swift` 启动与
+    `SquirrelApplicationDelegate.deploy()` 后触发生命周期刷新。
+  - 已实现 Keychain 持久化 `ClientState`、`URLSession`/`URLSessionWebSocketTask` 重连、
+    pending 拉取与 ACK、`NSPasteboard.changeCount` 轮询、防回环、自动写入默认关闭；
+    所有网络/加解密/剪贴板轮询在专用工作队列执行，不进入 IMK 输入线程。
+  - 子菜单包含添加设备（二维码/配对链接与公钥核对）、设备列表/撤销、剪贴板历史、
+    自动写入开关和状态/重连。
+  - **尚未验证**：本机缺少完整 Xcode（仅 CommandLineTools），未完成 `xcodebuild` 应用打包、
+    安装后真机 IMK 输入延迟回归与 `verify-macos-app.sh`；已完成的 Swift 类型检查与本地联调
+    结果见阶段汇报，不得视为真机验收通过。
+- Windows（P0-B，**未完成，顺延**）：已生成同步服务草稿（WinHTTP/WebSocket、DPAPI 存储、
+  `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监听、托盘入口设计），但**尚未接入
+  `WeaselServer`/托盘菜单/工程文件，未编译、未联测**。Windows 主机当前关机离线，
+  下次开机后继续接线、VS 构建与 CLI 对端联测。
+- `scripts/pair-desktop.py` 可生成桌面端配对二维码/链接（依赖见
+  `scripts/pair-desktop-requirements.txt`；当前主环境未安装 `qrcode`）。
+- P2-A（librime 1.19.0 `.userdb.txt` 快照交叉合并验证）：**未开始 / 未验证**。
+- macOS 额外推进：未更改系统已安装 `/Library/Input Methods/RimeFlow.app`，未使外接显示器参与测试。
 - 安装/卸载硬化（2026-12-29 补录）：Windows 新增 `uninstall-windows.ps1`、修复
   `install.nsi` 残留问题并让 NSIS 在打包期签名卸载器；新固定签名包
   `weasel-0.18.0.4.a0e70af-installer.exe`（SHA-256 `aefbb91d…`）完成升级→卸载→重装
