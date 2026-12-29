@@ -1,12 +1,12 @@
 # RimeFlow Sync Core
 
-`rimeflow-sync-core` 是跨平台同步核心的 Rust 骨架。
+`rimeflow-sync-core` 是 RimeFlow 的跨平台同步核心（Rust `rlib` / `staticlib` / `cdylib`）。
 
-当前仅提供：
+当前已实现：
 
-- 版本化协议依赖与编译检查。
-- 设备身份、同步状态的纯数据结构边界。
-- `CryptoProvider` 注入接口，未实现任何密码算法。
-- 最小 C ABI 版本查询，用于后续 C++、Swift、JNI 适配层联调。
+- 版本化协议依赖（`rimeflow-protocol` v1）。
+- 端到端加密与配对原语（`src/crypto.rs`：Ed25519、X25519、HKDF-SHA256、ChaCha20-Poly1305）。
+- 共享传输层与状态机（`src/client.rs`：`SyncClient`、`HttpTransport`、`StdHttpTransport`、`SyncSession`、去重、回环抑制、断线退避与撤销停机）。
+- C ABI（`include/rimeflow_core.h`、`src/ffi.rs`）与 Android JNI 桥接（`src/jni_bridge.rs`）。
 
-当前不包含网络连接、配对、加密、剪贴板或词库同步业务。生产加密实现必须在威胁模型、协议设计和跨语言互操作测试完成后引入成熟库。
+原生桌面端通过 `RimeFlowClient` C ABI 驱动状态机，并由平台自身网络栈（macOS `URLSession`、Windows `WinHTTP`）执行 HTTPS / WSS 请求；`StdHttpTransport` 仅用于本地 `http://` 测试与 CLI 工具。安全存储（Keychain / DPAPI）与剪贴板读写仍由各端宿主实现。

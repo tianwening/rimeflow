@@ -1,13 +1,20 @@
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Mutex;
 
 use rimeflow_protocol::{Envelope, MessageKind, Platform};
 use serde_json::{json, Value};
 
+use crate::client::{ClientError, ClientState, HttpResponse, JoinAttempt, SyncClient};
 use crate::crypto::{self, CryptoError, IdentityKeys, PeerPublic, SealParams};
 
 static CORE_VERSION: &[u8] = concat!(env!("CARGO_PKG_VERSION"), "\0").as_bytes();
+
+/// Opaque handle wrapping a stateful [`SyncClient`] behind a mutex for safe C/Swift/C++ use.
+pub struct RimeFlowClient {
+    inner: Mutex<SyncClient>,
+}
 
 #[no_mangle]
 pub extern "C" fn rimeflow_core_abi_version() -> u32 {
@@ -81,6 +88,45 @@ where
         Ok(Err(error)) => error_response(error.as_code()),
         Err(_) => error_response("internal_error"),
     }
+}
+
+fn with_client<F>(client: *const RimeFlowClient, f: F) -> *mut c_char
+where
+    F: FnOnce(&mut SyncClient) -> Result<Value, ClientError>,
+{
+    if client.is_null() {
+        return error_response("null_client");
+    }
+    match catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: callers pass a live handle created by `rimeflow_client_new`.
+        let handle = unsafe { &*client };
+        let mut guard = handle
+            .inner
+            .lock()
+            .map_err(|_| ClientError::InvalidState("client mutex poisoned"))?;
+        f(&mut guard)
+    })) {
+        Ok(Ok(value)) => respond(value),
+        Ok(Err(error)) => error_response(error.as_code()),
+        Err(_) => error_response("internal_error"),
+    }
+}
+
+fn optional_cstr<'a>(ptr: *const c_char) -> Option<&'a str> {
+    cstr(ptr).filter(|value| !value.is_empty())
+}
+
+fn http_response(status: u16, body: *const c_char) -> Result<HttpResponse, ClientError> {
+    let body = if body.is_null() {
+        String::new()
+    } else {
+        cstr(body)
+            .ok_or(ClientError::InvalidResponse(
+                "response body is not valid UTF-8",
+            ))?
+            .to_owned()
+    };
+    Ok(HttpResponse { status, body })
 }
 
 fn parse_identity(json_text: &str) -> Result<IdentityKeys, CryptoError> {
@@ -255,6 +301,506 @@ pub extern "C" fn rimeflow_core_open_envelope(
     })
 }
 
+/// Creates a new [`RimeFlowClient`] from a `ClientState` JSON string.
+/// Passing an empty string or `"{}"` creates an unconfigured client.
+/// Returns NULL if `state_json` is NULL, invalid JSON, or has an invalid `server_url`.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_new(state_json: *const c_char) -> *mut RimeFlowClient {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let text = cstr(state_json)?;
+        let state: ClientState = if text.trim().is_empty() {
+            ClientState::default()
+        } else {
+            serde_json::from_str(text).ok()?
+        };
+        let client = SyncClient::new(state).ok()?;
+        Some(Box::into_raw(Box::new(RimeFlowClient {
+            inner: Mutex::new(client),
+        })))
+    }));
+    result.ok().flatten().unwrap_or(std::ptr::null_mut())
+}
+
+/// Destroys a [`RimeFlowClient`] created by `rimeflow_client_new`.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_free(client: *mut RimeFlowClient) {
+    if client.is_null() {
+        return;
+    }
+    // SAFETY: `client` must come from `Box::into_raw` in `rimeflow_client_new`.
+    unsafe {
+        drop(Box::from_raw(client));
+    }
+}
+
+/// Returns `{"ok":true,"state":{...}}` for secure persistence (Keychain / DPAPI).
+#[no_mangle]
+pub extern "C" fn rimeflow_client_export_state(client: *const RimeFlowClient) -> *mut c_char {
+    with_client(client, |inner| {
+        Ok(json!({ "ok": true, "state": inner.state() }))
+    })
+}
+
+/// Returns `{"ok":true,"status":{...}}` without any tokens or private keys.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_status(client: *const RimeFlowClient) -> *mut c_char {
+    with_client(client, |inner| {
+        Ok(json!({ "ok": true, "status": inner.status() }))
+    })
+}
+
+/// Updates sync toggles. Pass `-1` to leave a flag unchanged, `0` for false, `1` for true.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_set_options(
+    client: *mut RimeFlowClient,
+    sync_clipboard: i32,
+    auto_write: i32,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        if sync_clipboard >= 0 {
+            inner.set_sync_clipboard(sync_clipboard != 0);
+        }
+        if auto_write >= 0 {
+            inner.set_auto_write(auto_write != 0);
+        }
+        Ok(json!({ "ok": true, "status": inner.status() }))
+    })
+}
+
+/// Transitions the client to `connecting` and returns `{"ok":true,"ws_url":"...","hello_frame":"..."}`.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_start(client: *mut RimeFlowClient) -> *mut c_char {
+    with_client(client, |inner| {
+        let ws_url = inner.start()?;
+        let hello_frame = inner.ws_hello_frame()?;
+        Ok(json!({ "ok": true, "ws_url": ws_url, "hello_frame": hello_frame }))
+    })
+}
+
+/// Stops the client and clears active connecting/ready phase.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_stop(client: *mut RimeFlowClient) -> *mut c_char {
+    with_client(client, |inner| {
+        inner.stop();
+        Ok(json!({ "ok": true }))
+    })
+}
+
+/// Computes the next reconnect delay in ms, or `null` when stopped/revoked.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_ws_disconnected(client: *mut RimeFlowClient) -> *mut c_char {
+    with_client(client, |inner| {
+        Ok(json!({ "ok": true, "delay_ms": inner.on_ws_disconnected() }))
+    })
+}
+
+/// Processes an inbound WebSocket text frame and returns `{"ok":true,"actions":[...]}`.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_handle_ws_frame(
+    client: *mut RimeFlowClient,
+    frame_json: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let raw =
+            cstr(frame_json).ok_or(ClientError::InvalidResponse("frame is not valid UTF-8"))?;
+        let actions = inner.handle_ws_frame(raw, now_unix_ms);
+        Ok(json!({ "ok": true, "actions": actions }))
+    })
+}
+
+/// Returns `{"ok":true,"frame":"..."}` for a WebSocket `ack` frame.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_ws_ack_frame(
+    client: *const RimeFlowClient,
+    server_sequence: u64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        Ok(json!({ "ok": true, "frame": inner.ws_ack_frame(server_sequence) }))
+    })
+}
+
+/// Returns `{"ok":true,"frame":"..."}` for a WebSocket `pending` frame.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_ws_pending_frame(
+    client: *const RimeFlowClient,
+    after: u64,
+    limit: u32,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        Ok(json!({ "ok": true, "frame": inner.ws_pending_frame(after, limit) }))
+    })
+}
+
+/// Returns `{"ok":true,"frame":"..."}` for a WebSocket `ping` frame.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_ws_ping_frame(client: *const RimeFlowClient) -> *mut c_char {
+    with_client(client, |inner| {
+        Ok(json!({ "ok": true, "frame": inner.ws_ping_frame() }))
+    })
+}
+
+/// Records an HTTP error so 401/revoked responses halt sync permanently until re-paired.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_handle_http_error(
+    client: *mut RimeFlowClient,
+    status: u16,
+    error_code: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let code = optional_cstr(error_code).unwrap_or("request_failed");
+        inner.handle_http_error(status, code);
+        Ok(json!({ "ok": true, "fatal_auth_error": inner.status().fatal_auth_error }))
+    })
+}
+
+/// Records clipboard text written from a remote device to suppress echo loops.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_record_remote_write(
+    client: *mut RimeFlowClient,
+    text: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let text = cstr(text).ok_or(ClientError::InvalidState("clipboard text is invalid"))?;
+        inner.record_remote_write(text, now_unix_ms);
+        Ok(json!({ "ok": true }))
+    })
+}
+
+/// Builds encrypted per-peer POST requests for a local clipboard change.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_clipboard_send(
+    client: *mut RimeFlowClient,
+    text: *const c_char,
+    now_unix_ms: i64,
+    source_app: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let text = cstr(text).ok_or(ClientError::InvalidState("clipboard text is invalid"))?;
+        let source_app = optional_cstr(source_app).map(str::to_owned);
+        let requests = inner.prepare_clipboard_send(text, now_unix_ms, source_app)?;
+        Ok(json!({ "ok": true, "requests": requests }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_register(
+    client: *mut RimeFlowClient,
+    server_url: *const c_char,
+    display_name: *const c_char,
+    platform: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let server_url = cstr(server_url).ok_or(ClientError::InvalidUrl("missing server_url"))?;
+        let display_name =
+            cstr(display_name).ok_or(ClientError::InvalidState("missing display_name"))?;
+        let platform_text = cstr(platform).ok_or(ClientError::InvalidState("missing platform"))?;
+        let platform = Platform::parse(platform_text)
+            .ok_or(ClientError::InvalidState("unsupported platform"))?;
+        let (identity, request) = inner.prepare_register(server_url, display_name, platform)?;
+        Ok(json!({ "ok": true, "identity": identity, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_register(
+    client: *mut RimeFlowClient,
+    identity_json: *const c_char,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let identity = parse_identity(
+            cstr(identity_json).ok_or(ClientError::InvalidState("missing identity"))?,
+        )?;
+        let response = http_response(status, body)?;
+        inner.apply_register_response(identity, &response)?;
+        Ok(json!({ "ok": true, "status": inner.status() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_create_invite(
+    client: *const RimeFlowClient,
+    now_unix_ms: i64,
+    ttl_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let (invite, request) = inner.prepare_create_invite(now_unix_ms, ttl_ms)?;
+        Ok(json!({ "ok": true, "invite": invite, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_get_invite(
+    client: *const RimeFlowClient,
+    invite_id: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let invite_id = cstr(invite_id).ok_or(ClientError::InvalidState("missing invite_id"))?;
+        let request = inner.prepare_get_invite(invite_id)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_join_invite(
+    client: *mut RimeFlowClient,
+    server_url: *const c_char,
+    identity_json: *const c_char,
+    invite_id: *const c_char,
+    invite_secret: *const c_char,
+    invite_payload: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let server_url = cstr(server_url).ok_or(ClientError::InvalidUrl("missing server_url"))?;
+        let identity = parse_identity(
+            cstr(identity_json).ok_or(ClientError::InvalidState("missing identity"))?,
+        )?;
+        let invite_id = cstr(invite_id).ok_or(ClientError::InvalidState("missing invite_id"))?;
+        let invite_secret =
+            cstr(invite_secret).ok_or(ClientError::InvalidState("missing invite_secret"))?;
+        let invite_payload =
+            cstr(invite_payload).ok_or(ClientError::InvalidState("missing invite_payload"))?;
+        let request = inner.prepare_join_invite(
+            server_url,
+            identity,
+            invite_id,
+            invite_secret,
+            invite_payload,
+            now_unix_ms,
+        )?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_join(
+    client: *const RimeFlowClient,
+    invite_id: *const c_char,
+    invite_payload: *const c_char,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let invite_id = cstr(invite_id).ok_or(ClientError::InvalidState("missing invite_id"))?;
+        let invite_payload =
+            cstr(invite_payload).ok_or(ClientError::InvalidState("missing invite_payload"))?;
+        let response = http_response(status, body)?;
+        let attempt = inner.apply_join_response(invite_id, invite_payload, &response)?;
+        Ok(json!({ "ok": true, "attempt": attempt }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_poll_join_status(
+    client: *const RimeFlowClient,
+    attempt_json: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let attempt: JoinAttempt = serde_json::from_str(
+            cstr(attempt_json).ok_or(ClientError::InvalidState("missing attempt_json"))?,
+        )
+        .map_err(|_| ClientError::InvalidState("invalid attempt_json"))?;
+        let request = inner.prepare_poll_join_status(&attempt)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_join_status(
+    client: *mut RimeFlowClient,
+    attempt_json: *const c_char,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let attempt: JoinAttempt = serde_json::from_str(
+            cstr(attempt_json).ok_or(ClientError::InvalidState("missing attempt_json"))?,
+        )
+        .map_err(|_| ClientError::InvalidState("invalid attempt_json"))?;
+        let response = http_response(status, body)?;
+        let outcome = inner.apply_join_status_response(&attempt, &response)?;
+        Ok(json!({ "ok": true, "outcome": outcome, "status": inner.status() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_list_pairing_requests(
+    client: *const RimeFlowClient,
+    invite_id: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let invite_id = cstr(invite_id).ok_or(ClientError::InvalidState("missing invite_id"))?;
+        let request = inner.prepare_list_pairing_requests(invite_id)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_parse_pairing_requests(
+    client: *mut RimeFlowClient,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let response = http_response(status, body)?;
+        let requests = inner.parse_pairing_requests_response(&response)?;
+        Ok(json!({ "ok": true, "requests": requests }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_confirm_request(
+    client: *const RimeFlowClient,
+    invite_id: *const c_char,
+    request_id: *const c_char,
+    join_payload: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let invite_id = cstr(invite_id).ok_or(ClientError::InvalidState("missing invite_id"))?;
+        let request_id = cstr(request_id).ok_or(ClientError::InvalidState("missing request_id"))?;
+        let join_payload =
+            cstr(join_payload).ok_or(ClientError::InvalidState("missing join_payload"))?;
+        let request =
+            inner.prepare_confirm_request(invite_id, request_id, join_payload, now_unix_ms)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_list_devices(
+    client: *const RimeFlowClient,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let request = inner.prepare_list_devices()?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_devices(
+    client: *mut RimeFlowClient,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let response = http_response(status, body)?;
+        let devices = inner.apply_devices_response(&response)?;
+        Ok(json!({ "ok": true, "devices": devices }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_revoke_device(
+    client: *const RimeFlowClient,
+    target_device_id: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let target_device_id =
+            cstr(target_device_id).ok_or(ClientError::InvalidState("missing target_device_id"))?;
+        let request = inner.prepare_revoke_device(target_device_id)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_revoke(
+    client: *mut RimeFlowClient,
+    target_device_id: *const c_char,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let target_device_id =
+            cstr(target_device_id).ok_or(ClientError::InvalidState("missing target_device_id"))?;
+        let response = http_response(status, body)?;
+        let group_epoch = inner.apply_revoke_response(target_device_id, &response)?;
+        Ok(json!({ "ok": true, "group_epoch": group_epoch }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_pending(
+    client: *const RimeFlowClient,
+    limit: u32,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let request = inner.prepare_pending(limit)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_process_pending(
+    client: *mut RimeFlowClient,
+    status: u16,
+    body: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let response = http_response(status, body)?;
+        let (clipboards, ack_sequence, needs_peer_refresh) =
+            inner.process_pending_response(&response, now_unix_ms)?;
+        Ok(json!({
+            "ok": true,
+            "clipboards": clipboards,
+            "ack_sequence": ack_sequence,
+            "needs_peer_refresh": needs_peer_refresh,
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_ack(
+    client: *const RimeFlowClient,
+    server_sequence: u64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let request = inner.prepare_ack(server_sequence)?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_ack(
+    client: *mut RimeFlowClient,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let response = http_response(status, body)?;
+        let cursor = inner.apply_ack_response(&response)?;
+        Ok(json!({ "ok": true, "cursor": cursor }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_sync_status(
+    client: *const RimeFlowClient,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let request = inner.prepare_sync_status()?;
+        Ok(json!({ "ok": true, "request": request }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_sync_status(
+    client: *mut RimeFlowClient,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let response = http_response(status, body)?;
+        let sync_status = inner.apply_sync_status_response(&response)?;
+        Ok(json!({ "ok": true, "sync_status": sync_status, "status": inner.status() }))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,5 +916,171 @@ mod tests {
         for pointer in [alice_json, bob_json, sealed, opened, wrong_opened] {
             rimeflow_core_free_string(pointer);
         }
+    }
+
+    fn take_json(ptr: *mut c_char) -> Value {
+        assert!(!ptr.is_null());
+        let text = unsafe { CStr::from_ptr(ptr) }
+            .to_str()
+            .expect("utf8")
+            .to_owned();
+        rimeflow_core_free_string(ptr);
+        serde_json::from_str(&text).expect("json")
+    }
+
+    #[test]
+    fn client_ffi_round_trips_ws_clipboard_dedup_and_revoke() {
+        let alice_keys = crypto::generate_identity("Alice", Platform::Windows).expect("alice");
+        let bob_keys = crypto::generate_identity("Bob", Platform::Macos).expect("bob");
+        let alice_peer = json!({
+            "device_id": alice_keys.device_id,
+            "display_name": "Alice",
+            "platform": "windows",
+            "ed25519_public_key": alice_keys.ed25519_public_key,
+            "x25519_public_key": alice_keys.x25519_public_key,
+            "status": "active"
+        });
+        let bob_peer = json!({
+            "device_id": bob_keys.device_id,
+            "display_name": "Bob",
+            "platform": "macos",
+            "ed25519_public_key": bob_keys.ed25519_public_key,
+            "x25519_public_key": bob_keys.x25519_public_key,
+            "status": "active"
+        });
+        let alice_state = CString::new(
+            json!({
+                "server_url": "https://sync.example.com",
+                "identity": alice_keys,
+                "token": "tok_alice_ffi",
+                "group_id": "grp_ffi_sync",
+                "peers": [alice_peer, bob_peer],
+                "sync_clipboard": true,
+                "auto_write": false
+            })
+            .to_string(),
+        )
+        .expect("alice state");
+        let bob_state = CString::new(
+            json!({
+                "server_url": "https://sync.example.com",
+                "identity": bob_keys,
+                "token": "tok_bob_ffi",
+                "group_id": "grp_ffi_sync",
+                "peers": [alice_peer, bob_peer],
+                "sync_clipboard": true,
+                "auto_write": true
+            })
+            .to_string(),
+        )
+        .expect("bob state");
+
+        let alice = rimeflow_client_new(alice_state.as_ptr());
+        let bob = rimeflow_client_new(bob_state.as_ptr());
+        assert!(!alice.is_null() && !bob.is_null());
+
+        let started = take_json(rimeflow_client_start(bob));
+        assert_eq!(started["ok"], true);
+        assert_eq!(started["ws_url"], "wss://sync.example.com/ws");
+        assert!(started["hello_frame"]
+            .as_str()
+            .expect("hello frame")
+            .contains("tok_bob_ffi"));
+
+        let hello_ok = CString::new(
+            json!({
+                "type": "hello_ok",
+                "protocol_version": 1,
+                "cursor": 2,
+                "group_epoch": 1
+            })
+            .to_string(),
+        )
+        .expect("hello ok");
+        let hello_actions = take_json(rimeflow_client_handle_ws_frame(bob, hello_ok.as_ptr(), 100));
+        assert_eq!(hello_actions["ok"], true);
+        assert_eq!(hello_actions["actions"].as_array().expect("arr").len(), 1);
+        assert_eq!(hello_actions["actions"][0]["action"], "send_frame");
+
+        let clip_text = CString::new("ffi-sync-text").expect("clip");
+        let send_reqs = take_json(rimeflow_client_prepare_clipboard_send(
+            alice,
+            clip_text.as_ptr(),
+            1_000,
+            std::ptr::null(),
+        ));
+        assert_eq!(send_reqs["ok"], true);
+        let body_str = send_reqs["requests"][0]["body"].as_str().expect("body");
+        let env: Value = serde_json::from_str(body_str).expect("envelope");
+        let msg_frame = CString::new(
+            json!({
+                "type": "message",
+                "server_sequence": 7,
+                "envelope": env
+            })
+            .to_string(),
+        )
+        .expect("frame");
+
+        let first = take_json(rimeflow_client_handle_ws_frame(
+            bob,
+            msg_frame.as_ptr(),
+            1_100,
+        ));
+        assert_eq!(first["ok"], true);
+        let status_before_ack = take_json(rimeflow_client_status(bob));
+        assert_eq!(status_before_ack["status"]["cursor"], 2);
+        let emitted = first["actions"]
+            .as_array()
+            .expect("actions")
+            .iter()
+            .find(|item| item["action"] == "emit_clipboard")
+            .expect("emit");
+        assert_eq!(emitted["payload"]["text"], "ffi-sync-text");
+        assert_eq!(emitted["should_auto_write"], true);
+
+        let acked =
+            CString::new(json!({ "type": "acked", "last_acked_server_sequence": 7 }).to_string())
+                .expect("acked");
+        let _ = take_json(rimeflow_client_handle_ws_frame(bob, acked.as_ptr(), 1_150));
+        let status_after_ack = take_json(rimeflow_client_status(bob));
+        assert_eq!(status_after_ack["status"]["cursor"], 7);
+
+        let revoked =
+            CString::new(json!({ "type": "error", "code": "device_revoked" }).to_string())
+                .expect("revoked");
+        let _ = take_json(rimeflow_client_handle_ws_frame(
+            bob,
+            revoked.as_ptr(),
+            2_000,
+        ));
+        let after_revoke = take_json(rimeflow_client_start(bob));
+        assert_eq!(after_revoke["ok"], false);
+        assert_eq!(after_revoke["error"], "auth_revoked");
+
+        let exported = take_json(rimeflow_client_export_state(bob));
+        assert_eq!(exported["ok"], true);
+        assert_eq!(exported["state"]["cursor"], 7);
+
+        rimeflow_client_free(alice);
+        rimeflow_client_free(bob);
+    }
+
+    #[test]
+    fn client_ffi_rejects_invalid_url_and_null_handle() {
+        let bad = CString::new(r#"{"server_url":"ftp://bad"}"#).expect("bad");
+        assert!(rimeflow_client_new(bad.as_ptr()).is_null());
+
+        let status = take_json(rimeflow_client_status(std::ptr::null()));
+        assert_eq!(status["ok"], false);
+        assert_eq!(status["error"], "null_client");
+
+        let empty = CString::new("").expect("empty");
+        let client = rimeflow_client_new(empty.as_ptr());
+        assert!(!client.is_null());
+        let status = take_json(rimeflow_client_status(client));
+        assert_eq!(status["ok"], true);
+        assert_eq!(status["status"]["phase"], "stopped");
+        rimeflow_client_free(client);
     }
 }
