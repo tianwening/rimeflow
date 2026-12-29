@@ -14,6 +14,7 @@ interface PublicDevice {
   status: string;
   created_at: number;
   last_seen_at: number | null;
+  member_cert: string | null;
 }
 
 function toPublicDevice(row: DeviceRow): PublicDevice {
@@ -26,6 +27,7 @@ function toPublicDevice(row: DeviceRow): PublicDevice {
     status: row.status,
     created_at: row.created_at,
     last_seen_at: row.last_seen_at,
+    member_cert: row.member_cert ?? null,
   };
 }
 

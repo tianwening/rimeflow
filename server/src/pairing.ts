@@ -91,8 +91,8 @@ export function registerPairingRoutes(
 
     const register = db.transaction(() => {
       db.prepare(
-        "INSERT INTO device_groups (group_id, epoch, created_at) VALUES (?, 1, ?)",
-      ).run(groupId, now);
+        "INSERT INTO device_groups (group_id, owner_device_id, epoch, created_at) VALUES (?, ?, 1, ?)",
+      ).run(groupId, deviceId, now);
       db.prepare(
         `INSERT INTO devices (
            device_id, group_id, display_name, platform, ed25519_public_key,
@@ -149,8 +149,11 @@ export function registerPairingRoutes(
       return c.json({ error: "invite_exists" }, 409);
     }
     const group = db
-      .prepare("SELECT epoch FROM device_groups WHERE group_id = ?")
-      .get(device.group_id) as { epoch: number };
+      .prepare("SELECT owner_device_id, epoch FROM device_groups WHERE group_id = ?")
+      .get(device.group_id) as { owner_device_id: string | null; epoch: number };
+    if (group.owner_device_id && group.owner_device_id !== device.device_id) {
+      return c.json({ error: "owner_only" }, 403);
+    }
     db.prepare(
       `INSERT INTO pairing_invites (
          invite_id, group_id, inviter_device_id, invite_hash, invite_payload,
@@ -310,6 +313,12 @@ export function registerPairingRoutes(
     if (!request || request.group_id !== device.group_id) {
       return c.json({ error: "pairing_not_found" }, 404);
     }
+    const group = db
+      .prepare("SELECT owner_device_id FROM device_groups WHERE group_id = ?")
+      .get(device.group_id) as { owner_device_id: string | null } | undefined;
+    if (group?.owner_device_id && group.owner_device_id !== device.device_id) {
+      return c.json({ error: "owner_only" }, 403);
+    }
     const now = Date.now();
     if (request.status !== "pending") {
       return c.json({ error: "pairing_not_pending" }, 409);
@@ -328,6 +337,10 @@ export function registerPairingRoutes(
     if (typeof body.confirm_payload !== "string" || body.confirm_payload.length === 0 || body.confirm_payload.length > MAX_PAYLOAD_BYTES) {
       return c.json({ error: "invalid_confirm_payload" }, 400);
     }
+    const memberCert = body.member_cert === undefined || body.member_cert === null ? null : body.member_cert;
+    if (memberCert !== null && (typeof memberCert !== "string" || memberCert.length === 0 || memberCert.length > 16 * 1024)) {
+      return c.json({ error: "invalid_member_cert" }, 400);
+    }
 
     const confirm = db.transaction((): { ok: true; token: string } | { ok: false; error: string } => {
       const exists = db
@@ -340,8 +353,8 @@ export function registerPairingRoutes(
       db.prepare(
         `INSERT INTO devices (
            device_id, group_id, display_name, platform, ed25519_public_key,
-           x25519_public_key, token_hash, status, created_at, last_seen_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+           x25519_public_key, token_hash, status, created_at, last_seen_at, member_cert
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
       ).run(
         request.joiner_device_id,
         request.group_id,
@@ -352,6 +365,7 @@ export function registerPairingRoutes(
         hashSecret(token),
         now,
         now,
+        memberCert,
       );
       db.prepare(
         "INSERT OR IGNORE INTO device_cursors (device_id, last_acked_sequence, updated_at) VALUES (?, 0, ?)",

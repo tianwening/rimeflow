@@ -932,6 +932,9 @@ mod tests {
     fn client_ffi_round_trips_ws_clipboard_dedup_and_revoke() {
         let alice_keys = crypto::generate_identity("Alice", Platform::Windows).expect("alice");
         let bob_keys = crypto::generate_identity("Bob", Platform::Macos).expect("bob");
+        let bob_cert =
+            crypto::issue_member_cert(&alice_keys, "grp_ffi_sync", &bob_keys.to_peer(), 100)
+                .expect("bob cert");
         let alice_peer = json!({
             "device_id": alice_keys.device_id,
             "display_name": "Alice",
@@ -946,7 +949,8 @@ mod tests {
             "platform": "macos",
             "ed25519_public_key": bob_keys.ed25519_public_key,
             "x25519_public_key": bob_keys.x25519_public_key,
-            "status": "active"
+            "status": "active",
+            "member_cert": bob_cert
         });
         let alice_state = CString::new(
             json!({
@@ -954,6 +958,7 @@ mod tests {
                 "identity": alice_keys,
                 "token": "tok_alice_ffi",
                 "group_id": "grp_ffi_sync",
+                "group_owner": alice_keys.to_peer(),
                 "peers": [alice_peer, bob_peer],
                 "sync_clipboard": true,
                 "auto_write": false
@@ -967,6 +972,7 @@ mod tests {
                 "identity": bob_keys,
                 "token": "tok_bob_ffi",
                 "group_id": "grp_ffi_sync",
+                "group_owner": alice_keys.to_peer(),
                 "peers": [alice_peer, bob_peer],
                 "sync_clipboard": true,
                 "auto_write": true

@@ -14,10 +14,10 @@ pub use client::{
     MAX_CLIPBOARD_TEXT_BYTES, MAX_RECONNECT_DELAY_MS,
 };
 pub use crypto::{
-    accept_invite, confirm_invite, create_invite, envelope_associated_data, generate_identity,
-    invite_hash, open_envelope, pairwise_key, seal_envelope, verify_confirm, CryptoError,
-    CryptoProvider, IdentityKeys, InviteBundle, PeerPublic, SealParams, SealedPayload,
-    VerifiedConfirm, CIPHER_SUITE,
+    accept_invite, confirm_invite, create_invite, derive_device_id, envelope_associated_data,
+    generate_identity, invite_hash, issue_member_cert, open_envelope, pairwise_key, seal_envelope,
+    verify_confirm, verify_member_cert, CryptoError, CryptoProvider, IdentityKeys, InviteBundle,
+    PeerPublic, SealParams, SealedPayload, VerifiedConfirm, CIPHER_SUITE,
 };
 pub use rimeflow_protocol as protocol;
 pub use state::{Core, CoreConfig, CoreError, DeviceIdentity, SyncPhase, SyncSnapshot};

@@ -16,6 +16,7 @@ export interface DeviceRow {
   created_at: number;
   last_seen_at: number | null;
   revoked_at: number | null;
+  member_cert: string | null;
 }
 
 export interface ClientRow {
@@ -28,10 +29,12 @@ export interface ClientRow {
   status: "active" | "revoked";
   created_at: number;
   last_seen_at: number | null;
+  member_cert: string | null;
 }
 
 export interface GroupRow {
   group_id: string;
+  owner_device_id: string | null;
   epoch: number;
   created_at: number;
 }
@@ -183,6 +186,23 @@ const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
 
       UPDATE server_metadata SET value = 'phase-1' WHERE key = 'phase';
+    `,
+  },
+  {
+    version: 3,
+    sql: `
+      ALTER TABLE device_groups ADD COLUMN owner_device_id TEXT;
+      ALTER TABLE devices ADD COLUMN member_cert TEXT;
+
+      UPDATE device_groups
+      SET owner_device_id = (
+        SELECT d.device_id
+        FROM devices d
+        WHERE d.group_id = device_groups.group_id
+        ORDER BY d.created_at ASC, d.rowid ASC
+        LIMIT 1
+      )
+      WHERE owner_device_id IS NULL;
     `,
   },
 ];

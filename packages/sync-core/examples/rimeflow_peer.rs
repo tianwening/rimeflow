@@ -10,8 +10,8 @@ use rimeflow_protocol::{
     ClipboardContentType, ClipboardPayload, Envelope, MessageKind, Platform, PROTOCOL_VERSION,
 };
 use rimeflow_sync_core::{
-    confirm_invite, create_invite, generate_identity, open_envelope, seal_envelope, IdentityKeys,
-    PeerPublic, SealParams,
+    confirm_invite, create_invite, generate_identity, issue_member_cert, open_envelope,
+    seal_envelope, IdentityKeys, PeerPublic, SealParams,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -311,7 +311,23 @@ fn run() -> Result<(), String> {
                     let confirm_payload =
                         confirm_invite(&keys, invite_id, &state.group_id, join_payload, now_ms())
                             .map_err(|error| error.to_string())?;
-                    let confirm_body = json!({ "confirm_payload": confirm_payload });
+                    let join: rimeflow_protocol::PairingJoinPayload =
+                        serde_json::from_str(join_payload).map_err(|error| error.to_string())?;
+                    let member_cert = issue_member_cert(
+                        &keys,
+                        &state.group_id,
+                        &PeerPublic {
+                            device_id: join.joiner_device_id,
+                            ed25519_public_key: join.joiner_ed25519_public_key,
+                            x25519_public_key: join.joiner_x25519_public_key,
+                        },
+                        now_ms(),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    let confirm_body = json!({
+                        "confirm_payload": confirm_payload,
+                        "member_cert": member_cert,
+                    });
                     let confirm_path = format!("/api/v1/pairing/requests/{request_id}/confirm");
                     let (status, value) = request(
                         &state.server,

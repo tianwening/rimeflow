@@ -323,6 +323,8 @@ pub struct PeerRecord {
     pub x25519_public_key: String,
     #[serde(default = "default_active_status")]
     pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_cert: Option<String>,
 }
 
 fn default_active_status() -> String {
@@ -355,6 +357,9 @@ pub struct ClientState {
     pub group_id: String,
     #[serde(default)]
     pub peers: Vec<PeerRecord>,
+    /// Group owner public keys pinned via registration or out-of-band pairing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_owner: Option<PeerPublic>,
     #[serde(default)]
     pub cursor: u64,
     #[serde(default = "default_group_epoch")]
@@ -381,6 +386,7 @@ impl Default for ClientState {
             token: String::new(),
             group_id: String::new(),
             peers: Vec::new(),
+            group_owner: None,
             cursor: 0,
             group_epoch: 1,
             sync_clipboard: true,
@@ -842,6 +848,8 @@ impl SyncClient {
             .and_then(Value::as_str)
             .ok_or(ClientError::InvalidResponse("missing group_id"))?
             .to_owned();
+        self.state.group_owner = Some(identity.to_peer());
+        self.state.peers.clear();
         self.state.identity = Some(identity);
         self.state.token = token;
         self.state.group_id = group_id;
@@ -859,6 +867,9 @@ impl SyncClient {
         ttl_ms: i64,
     ) -> Result<(InviteBundle, HttpRequest), ClientError> {
         let identity = self.require_identity()?;
+        if !self.is_group_owner() {
+            return Err(ClientError::InvalidState("owner_only"));
+        }
         let bundle = crypto::create_invite(identity, now_unix_ms, ttl_ms)?;
         let body = json!({
             "invite_id": bundle.invite_id,
@@ -892,9 +903,15 @@ impl SyncClient {
         invite_payload: &str,
         now_unix_ms: i64,
     ) -> Result<HttpRequest, ClientError> {
-        self.state.server_url = normalize_server_url(server_url)?;
+        let server = normalize_server_url(server_url)?;
+        if !self.state.token.is_empty() && self.state.server_url != server {
+            return Err(ClientError::InvalidState(
+                "server differs from registered server",
+            ));
+        }
         let join_payload =
             crypto::accept_invite(&identity, invite_id, invite_payload, now_unix_ms)?;
+        self.state.server_url = server;
         self.state.identity = Some(identity.clone());
         let body = json!({
             "device_id": identity.device_id,
@@ -983,6 +1000,9 @@ impl SyncClient {
                     .ok_or(ClientError::InvalidResponse("missing confirm_payload"))?;
                 let verified =
                     crypto::verify_confirm(&attempt.invite_payload, &device_id, confirm_payload)?;
+                if device_id != self.require_identity()?.device_id {
+                    return Err(ClientError::InvalidResponse("device_id mismatch"));
+                }
                 if verified.group_id != group_id {
                     return Err(ClientError::InvalidResponse("group_id mismatch"));
                 }
@@ -991,6 +1011,10 @@ impl SyncClient {
                         self.state.token = token.to_owned();
                     }
                 }
+                if self.state.group_id != group_id {
+                    self.state.peers.clear();
+                }
+                self.state.group_owner = Some(verified.inviter.clone());
                 self.state.group_id = group_id.clone();
                 self.state.cursor = 0;
                 self.fatal_auth_error = false;
@@ -1050,6 +1074,32 @@ impl SyncClient {
             .collect())
     }
 
+    pub fn is_group_owner(&self) -> bool {
+        match (
+            self.state.identity.as_ref(),
+            self.state.group_owner.as_ref(),
+        ) {
+            (Some(identity), Some(owner)) => identity.to_peer() == *owner,
+            _ => false,
+        }
+    }
+
+    fn is_peer_trusted(&self, peer: &PeerRecord) -> bool {
+        let Some(owner) = self.state.group_owner.as_ref() else {
+            return false;
+        };
+        if self.state.group_id.is_empty() {
+            return false;
+        }
+        let candidate = peer.to_peer_public();
+        if peer.device_id == owner.device_id {
+            return candidate == *owner;
+        }
+        peer.member_cert.as_deref().is_some_and(|cert| {
+            crypto::verify_member_cert(owner, &self.state.group_id, &candidate, cert).is_ok()
+        })
+    }
+
     pub fn prepare_confirm_request(
         &self,
         invite_id: &str,
@@ -1058,6 +1108,9 @@ impl SyncClient {
         now_unix_ms: i64,
     ) -> Result<HttpRequest, ClientError> {
         let identity = self.require_identity()?;
+        if !self.is_group_owner() {
+            return Err(ClientError::InvalidState("owner_only"));
+        }
         if self.state.group_id.is_empty() {
             return Err(ClientError::NotConfigured("missing group_id"));
         }
@@ -1068,7 +1121,22 @@ impl SyncClient {
             join_payload,
             now_unix_ms,
         )?;
-        let body = json!({ "confirm_payload": confirm_payload });
+        let join: rimeflow_protocol::PairingJoinPayload = serde_json::from_str(join_payload)
+            .map_err(|_| ClientError::InvalidResponse("invalid join payload"))?;
+        let member_cert = crypto::issue_member_cert(
+            identity,
+            &self.state.group_id,
+            &PeerPublic {
+                device_id: join.joiner_device_id,
+                ed25519_public_key: join.joiner_ed25519_public_key,
+                x25519_public_key: join.joiner_x25519_public_key,
+            },
+            now_unix_ms,
+        )?;
+        let body = json!({
+            "confirm_payload": confirm_payload,
+            "member_cert": member_cert,
+        });
         let path = format!(
             "/api/v1/pairing/requests/{}/confirm",
             encode_query_component(request_id)
@@ -1117,6 +1185,10 @@ impl SyncClient {
                     .and_then(Value::as_str)
                     .unwrap_or("active")
                     .to_owned(),
+                member_cert: device
+                    .get("member_cert")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             });
         }
         self.state.peers = parsed.clone();
@@ -1182,7 +1254,9 @@ impl SyncClient {
             .state
             .peers
             .iter()
-            .filter(|peer| peer.device_id != self_id && peer.is_active())
+            .filter(|peer| {
+                peer.device_id != self_id && peer.is_active() && self.is_peer_trusted(peer)
+            })
             .collect())
     }
 
@@ -1541,6 +1615,12 @@ impl SyncClient {
         else {
             return vec![WsAction::RefreshPeers];
         };
+        if !sender.is_active() || !self.is_peer_trusted(&sender) {
+            self.dedup.record(envelope.message_id);
+            return vec![WsAction::ServerError {
+                code: "untrusted_peer".to_owned(),
+            }];
+        }
         let Some(identity) = self.state.identity.as_ref() else {
             return Vec::new();
         };
@@ -1798,6 +1878,9 @@ mod tests {
     fn test_client_pair() -> (SyncClient, SyncClient) {
         let alice_keys = crypto::generate_identity("Alice", Platform::Windows).expect("alice");
         let bob_keys = crypto::generate_identity("Bob", Platform::Macos).expect("bob");
+        let bob_cert =
+            crypto::issue_member_cert(&alice_keys, "grp_test_1", &bob_keys.to_peer(), 100)
+                .expect("bob cert");
         let alice_peer = PeerRecord {
             device_id: alice_keys.device_id.clone(),
             display_name: alice_keys.display_name.clone(),
@@ -1805,6 +1888,7 @@ mod tests {
             ed25519_public_key: alice_keys.ed25519_public_key.clone(),
             x25519_public_key: alice_keys.x25519_public_key.clone(),
             status: "active".to_owned(),
+            member_cert: None,
         };
         let bob_peer = PeerRecord {
             device_id: bob_keys.device_id.clone(),
@@ -1813,12 +1897,15 @@ mod tests {
             ed25519_public_key: bob_keys.ed25519_public_key.clone(),
             x25519_public_key: bob_keys.x25519_public_key.clone(),
             status: "active".to_owned(),
+            member_cert: Some(bob_cert),
         };
+        let owner = alice_keys.to_peer();
         let alice = SyncClient::new(ClientState {
             server_url: "https://sync.example.com".to_owned(),
             identity: Some(alice_keys),
             token: "tok_alice_secret".to_owned(),
             group_id: "grp_test_1".to_owned(),
+            group_owner: Some(owner.clone()),
             peers: vec![alice_peer.clone(), bob_peer.clone()],
             cursor: 0,
             group_epoch: 1,
@@ -1831,6 +1918,7 @@ mod tests {
             identity: Some(bob_keys),
             token: "tok_bob_secret".to_owned(),
             group_id: "grp_test_1".to_owned(),
+            group_owner: Some(owner),
             peers: vec![alice_peer, bob_peer],
             cursor: 0,
             group_epoch: 1,
@@ -1839,6 +1927,120 @@ mod tests {
         })
         .expect("bob client");
         (alice, bob)
+    }
+
+    #[test]
+    fn relay_directory_cannot_authorize_new_or_changed_keys() {
+        let (mut alice, bob) = test_client_pair();
+        let peer = alice.state.peers[1].clone();
+        alice.state.peers[1].x25519_public_key = alice.state.peers[0].x25519_public_key.clone();
+        assert!(alice.active_recipient_peers().unwrap().is_empty());
+        alice.state.peers[1] = peer;
+        alice.state.peers[1].member_cert = None;
+        assert!(alice.active_recipient_peers().unwrap().is_empty());
+        assert!(bob.prepare_create_invite(1_000, 60_000).is_err());
+    }
+
+    #[test]
+    fn three_devices_sync_via_owner_signed_member_certs() {
+        let owner_keys = crypto::generate_identity("Owner Mac", Platform::Macos).expect("owner");
+        let win_keys = crypto::generate_identity("Win PC", Platform::Windows).expect("win");
+        let android_keys =
+            crypto::generate_identity("Android Phone", Platform::Android).expect("android");
+        let win_cert =
+            crypto::issue_member_cert(&owner_keys, "grp_three", &win_keys.to_peer(), 100)
+                .expect("win cert");
+        let android_cert =
+            crypto::issue_member_cert(&owner_keys, "grp_three", &android_keys.to_peer(), 101)
+                .expect("android cert");
+        let peers = vec![
+            PeerRecord {
+                device_id: owner_keys.device_id.clone(),
+                display_name: "Owner Mac".to_owned(),
+                platform: "macos".to_owned(),
+                ed25519_public_key: owner_keys.ed25519_public_key.clone(),
+                x25519_public_key: owner_keys.x25519_public_key.clone(),
+                status: "active".to_owned(),
+                member_cert: None,
+            },
+            PeerRecord {
+                device_id: win_keys.device_id.clone(),
+                display_name: "Win PC".to_owned(),
+                platform: "windows".to_owned(),
+                ed25519_public_key: win_keys.ed25519_public_key.clone(),
+                x25519_public_key: win_keys.x25519_public_key.clone(),
+                status: "active".to_owned(),
+                member_cert: Some(win_cert),
+            },
+            PeerRecord {
+                device_id: android_keys.device_id.clone(),
+                display_name: "Android Phone".to_owned(),
+                platform: "android".to_owned(),
+                ed25519_public_key: android_keys.ed25519_public_key.clone(),
+                x25519_public_key: android_keys.x25519_public_key.clone(),
+                status: "active".to_owned(),
+                member_cert: Some(android_cert),
+            },
+        ];
+        let owner_pub = owner_keys.to_peer();
+        let mut win = SyncClient::new(ClientState {
+            server_url: "https://sync.example.com".to_owned(),
+            identity: Some(win_keys),
+            token: "tok_win".to_owned(),
+            group_id: "grp_three".to_owned(),
+            group_owner: Some(owner_pub.clone()),
+            peers: peers.clone(),
+            cursor: 0,
+            group_epoch: 1,
+            sync_clipboard: true,
+            auto_write: false,
+        })
+        .expect("win");
+        let mut android = SyncClient::new(ClientState {
+            server_url: "https://sync.example.com".to_owned(),
+            identity: Some(android_keys),
+            token: "tok_android".to_owned(),
+            group_id: "grp_three".to_owned(),
+            group_owner: Some(owner_pub),
+            peers,
+            cursor: 0,
+            group_epoch: 1,
+            sync_clipboard: true,
+            auto_write: false,
+        })
+        .expect("android");
+
+        let reqs = win
+            .prepare_clipboard_send("hello-three-devices", 5_000, None)
+            .expect("win send");
+        assert_eq!(reqs.len(), 2);
+        let android_env: Value = reqs
+            .iter()
+            .filter_map(|req| serde_json::from_str::<Value>(req.body.as_deref()?).ok())
+            .find(|env| {
+                env["recipient_device_id"].as_str()
+                    == android
+                        .state()
+                        .identity
+                        .as_ref()
+                        .map(|id| id.device_id.as_str())
+            })
+            .expect("envelope for android");
+        let frame = json!({
+            "type": "message",
+            "server_sequence": 1,
+            "envelope": android_env,
+        })
+        .to_string();
+        let actions = android.handle_ws_frame(&frame, 5_100);
+        let item = actions
+            .iter()
+            .find_map(|action| match action {
+                WsAction::EmitClipboard(item) => Some(item),
+                _ => None,
+            })
+            .expect("android received from win");
+        assert_eq!(item.payload.text, "hello-three-devices");
     }
 
     #[test]
@@ -2057,6 +2259,9 @@ mod tests {
     fn send_clipboard_refreshes_empty_peers_without_self_suppressing() {
         let alice_keys = crypto::generate_identity("Alice", Platform::Windows).expect("alice");
         let bob_keys = crypto::generate_identity("Bob", Platform::Macos).expect("bob");
+        let bob_cert =
+            crypto::issue_member_cert(&alice_keys, "grp_refresh", &bob_keys.to_peer(), 100)
+                .expect("bob cert");
         let devices_body = json!({
             "devices": [
                 {
@@ -2073,7 +2278,8 @@ mod tests {
                     "platform": "macos",
                     "ed25519_public_key": bob_keys.ed25519_public_key,
                     "x25519_public_key": bob_keys.x25519_public_key,
-                    "status": "active"
+                    "status": "active",
+                    "member_cert": bob_cert
                 }
             ]
         })
@@ -2082,12 +2288,14 @@ mod tests {
             devices_body,
             message_calls: std::cell::Cell::new(0),
         };
+        let owner = alice_keys.to_peer();
         let mut session = SyncSession::new(
             ClientState {
                 server_url: "http://127.0.0.1:8787".to_owned(),
                 identity: Some(alice_keys),
                 token: "tok_alice".to_owned(),
                 group_id: "grp_refresh".to_owned(),
+                group_owner: Some(owner),
                 peers: Vec::new(),
                 cursor: 0,
                 group_epoch: 1,

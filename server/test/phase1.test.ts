@@ -667,3 +667,57 @@ test("pairing hash helper matches documented invite derivation", () => {
   const hash = createHash("sha256").update(`rimeflow-invite-v1:${secret}`).digest("hex");
   assert.equal(hash.length, 64);
 });
+
+test("only group owner can invite or confirm, and member_cert is stored on devices", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    const app = createApp(db);
+    const alice = await registerDevice(app, "dev_owner_01");
+    const inviteId = "inv_cert_0001";
+    const inviteSecret = "cert-invite-secret";
+    await createInvite(app, alice.token, inviteId, inviteSecret);
+    const join = await joinInvite(app, inviteId, inviteSecret, "dev_member_01");
+    assert.equal(join.status, 201);
+
+    const cert = JSON.stringify({ version: 1, device_id: "dev_member_01", sig: "sample" });
+    const confirm = await requestJson(
+      app,
+      "POST",
+      `/api/v1/pairing/requests/${join.json.request_id}/confirm`,
+      {
+        token: alice.token,
+        body: { confirm_payload: JSON.stringify({ ok: true }), member_cert: cert },
+      },
+    );
+    assert.equal(confirm.status, 200);
+
+    const poll = await requestJson(
+      app,
+      "GET",
+      `/api/v1/pairing/requests/${join.json.request_id}?secret=${encodeURIComponent(join.json.request_secret)}`,
+    );
+    assert.equal(poll.status, 200);
+    const bobToken = poll.json.token as string;
+
+    const devices = await requestJson(app, "GET", "/api/v1/devices", { token: bobToken });
+    assert.equal(devices.status, 200);
+    const bobRow = devices.json.devices.find(
+      (item: { device_id: string }) => item.device_id === "dev_member_01",
+    );
+    assert.equal(bobRow?.member_cert, cert);
+
+    const nonOwnerInvite = await requestJson(app, "POST", "/api/v1/pairing/invites", {
+      token: bobToken,
+      body: {
+        invite_id: "inv_non_owner_1",
+        invite_hash: createHash("sha256").update("rimeflow-invite-v1:sec").digest("hex"),
+        invite_payload: JSON.stringify({ version: 1 }),
+        expires_at: Date.now() + 60_000,
+      },
+    });
+    assert.equal(nonOwnerInvite.status, 403);
+    assert.equal(nonOwnerInvite.json.error, "owner_only");
+  } finally {
+    db.close();
+  }
+});

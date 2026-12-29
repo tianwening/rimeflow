@@ -189,6 +189,32 @@ impl PairingConfirmPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemberCertificate {
+    pub version: u16,
+    pub group_id: String,
+    pub owner_device_id: String,
+    pub device_id: String,
+    pub ed25519_public_key: String,
+    pub x25519_public_key: String,
+    pub issued_at_unix_ms: i64,
+    pub signature: String,
+}
+
+impl MemberCertificate {
+    pub fn transcript(&self) -> String {
+        format!(
+            "rimeflow-member-cert-v1\n{}\n{}\n{}\n{}\n{}\n{}",
+            self.group_id,
+            self.owner_device_id,
+            self.device_id,
+            self.ed25519_public_key,
+            self.x25519_public_key,
+            self.issued_at_unix_ms
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClipboardPayload {
     pub version: u16,
     pub content_type: ClipboardContentType,

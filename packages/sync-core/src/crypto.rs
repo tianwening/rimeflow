@@ -7,8 +7,8 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use hkdf::Hkdf;
 use rand_core::{OsRng, RngCore};
 use rimeflow_protocol::{
-    EncryptedBody, Envelope, MessageKind, PairingConfirmPayload, PairingInvitePayload,
-    PairingJoinPayload, Platform, PROTOCOL_VERSION,
+    EncryptedBody, Envelope, MemberCertificate, MessageKind, PairingConfirmPayload,
+    PairingInvitePayload, PairingJoinPayload, Platform, PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -201,6 +201,15 @@ fn random_bytes<const N: usize>() -> [u8; N] {
     let mut output = [0u8; N];
     OsRng.fill_bytes(&mut output);
     output
+}
+
+pub fn derive_device_id(ed25519_public_key: &str) -> Result<String, CryptoError> {
+    let bytes = decode_fixed::<32>(ed25519_public_key)?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"rimeflow-device-id-v1:");
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    Ok(format!("dev_{}", hex(&digest[..16])))
 }
 
 pub fn generate_identity(
@@ -562,6 +571,66 @@ pub fn verify_confirm(
         },
         joiner_device_id: confirm.joiner_device_id,
     })
+}
+
+pub fn issue_member_cert(
+    owner: &IdentityKeys,
+    group_id: &str,
+    member: &PeerPublic,
+    now_unix_ms: i64,
+) -> Result<String, CryptoError> {
+    if group_id.trim().is_empty() || group_id.len() > 128 {
+        return Err(CryptoError::InvalidInput);
+    }
+    if derive_device_id(&member.ed25519_public_key)? != member.device_id {
+        return Err(CryptoError::InvalidKey);
+    }
+    let _ = member.verifying_key()?;
+    let _ = member.x25519_public()?;
+    let signing = owner.signing_key()?;
+    let mut cert = MemberCertificate {
+        version: PROTOCOL_VERSION,
+        group_id: group_id.to_owned(),
+        owner_device_id: owner.device_id.clone(),
+        device_id: member.device_id.clone(),
+        ed25519_public_key: member.ed25519_public_key.clone(),
+        x25519_public_key: member.x25519_public_key.clone(),
+        issued_at_unix_ms: now_unix_ms,
+        signature: String::new(),
+    };
+    let signature = signing.sign(cert.transcript().as_bytes());
+    cert.signature = b64(&signature.to_bytes());
+    serde_json::to_string(&cert).map_err(|_| CryptoError::InvalidInput)
+}
+
+pub fn verify_member_cert(
+    owner: &PeerPublic,
+    group_id: &str,
+    member: &PeerPublic,
+    cert_json: &str,
+) -> Result<(), CryptoError> {
+    let cert: MemberCertificate =
+        serde_json::from_str(cert_json).map_err(|_| CryptoError::InvalidPayload)?;
+    if cert.version != PROTOCOL_VERSION {
+        return Err(CryptoError::UnsupportedProtocolVersion);
+    }
+    if cert.group_id != group_id
+        || cert.owner_device_id != owner.device_id
+        || cert.device_id != member.device_id
+        || cert.ed25519_public_key != member.ed25519_public_key
+        || cert.x25519_public_key != member.x25519_public_key
+    {
+        return Err(CryptoError::InvalidInvite);
+    }
+    if derive_device_id(&member.ed25519_public_key)? != member.device_id {
+        return Err(CryptoError::InvalidKey);
+    }
+    let _ = member.x25519_public()?;
+    let owner_key = owner.verifying_key()?;
+    let signature = decode_signature(&cert.signature)?;
+    owner_key
+        .verify(cert.transcript().as_bytes(), &signature)
+        .map_err(|_| CryptoError::InvalidSignature)
 }
 
 #[cfg(test)]
