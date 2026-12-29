@@ -93,7 +93,13 @@ make package \
 - `package/sign_app_self_signed` 使用
   `codesign --force --deep --timestamp=none --sign ... --entitlements ...` 重新签名
   `Squirrel.app`，随后执行 `codesign --verify --deep --strict`，并校验
-  `Authority=RimeFlow Stable Signing`、非 ad-hoc、requirement 含 `certificate leaf`。
+  `Authority=RimeFlow Stable Signing`、非 ad-hoc、requirement 含 `certificate leaf`；
+  若存在内嵌 `Contents/Frameworks/librimeflow_sync_core.dylib`，也会单独校验其固定证书
+  签名与 requirement，并支持通过 `RIMEFLOW_MACOS_SIGNING_CERT_SHA1` 固定 leaf 指纹。
+- `package/RimeFlow.pkg`（或 `package/Squirrel.pkg`）目标被声明为 `.PHONY`，`make package`
+  每次都会重新签名并调用 `make_package`，不会再因为旧 `.pkg` 已存在而跳过签名步骤。
+- `RIMEFLOW_BUILD=1` 时必须提供 `RIMEFLOW_SIGN_IDENTITY`（或上游 `DEV_ID`），否则 Makefile
+  直接报错，不静默退回 ad-hoc；仅显式设置 `RIMEFLOW_ALLOW_UNSIGNED=1` 才允许未签名构建。
 - 自签名路径不使用 `--options runtime`、不调用 `productsign` / `notarytool` / `stapler`，
   也不以 `spctl` 作为门禁（未受信任自签名必然被 `spctl` 拒绝）。
 - `DEV_ID` 与 `RIMEFLOW_SIGN_IDENTITY` 互斥；上游 Developer ID 路径保持不变。
@@ -123,12 +129,14 @@ make package \
 
 - `workflow_call`（草稿发布）默认 `require_signing=true`，缺少 Secrets 时直接失败，不静默降级；
 - `workflow_dispatch` 默认 `require_signing=false`，有 Secrets 时自动签名，缺少时允许构建
-  `rimeflow-squirrel-unsigned`；设为 `true` 则强制失败；
+  `rimeflow-squirrel-unsigned` 验证包，并在构建步骤显式设置 `RIMEFLOW_ALLOW_UNSIGNED=1`；
+  设为 `true` 则强制失败；
 - `workflow_dispatch` / `workflow_call` 支持 `runner` 输入（默认 `macos-latest`）；
   macOS arm64 runner 容量不足时可手动指定 `macos-15-intel`；
-- `pull_request` 一律不签名，避免把签名密钥暴露给 PR 工作流；
+- `pull_request` 一律不签名，产物仅用于未签名编译检查，避免把签名密钥暴露给 PR 工作流；
 - 签名构建上传 `rimeflow-squirrel-signed`，并在构建后校验 `Authority`、非 ad-hoc、
   `certificate leaf` 以及固定 leaf 指纹 `f22e2c9b378da2f66315b4c3310a65e03bbe02f3`；
+  存在内嵌同步库时也校验该库。
 - 作业结束时（包括失败时）删除临时钥匙串、临时 `.p12` 和口令文件。
 
 2026-12-28 的 signed CI run `52251136673`（`runner=macos-15-intel`、`require_signing=true`）

@@ -83,7 +83,7 @@ jobs:
         run: |
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
             echo "enabled=false" >> "${GITHUB_OUTPUT}"
-            echo "::notice::Pull request builds remain unsigned/ad-hoc; signing secrets are not used."
+            echo "::notice::Pull request builds are unsigned compile checks only; signing secrets are not used."
             exit 0
           fi
           if [[ -n "${MACOS_CERTIFICATE}" && -n "${MACOS_CERTIFICATE_PASSWORD}" ]]; then
@@ -95,7 +95,7 @@ jobs:
             exit 1
           fi
           echo "enabled=false" >> "${GITHUB_OUTPUT}"
-          echo "::notice::Signing secrets are unavailable; building an unsigned/ad-hoc Squirrel package."
+          echo "::notice::Signing secrets are unavailable; building an explicitly unsigned verification package."
 
       - name: Import macOS stable self-signed identity
         if: steps.signing.outputs.enabled == 'true'
@@ -134,6 +134,8 @@ jobs:
           echo "RIMEFLOW_SPARKLE_EDDSA_KEY_FILE=${key_file}" >> "${GITHUB_ENV}"
 
       - name: Build Squirrel package
+        env:
+          RIMEFLOW_ALLOW_UNSIGNED: ${{ steps.signing.outputs.enabled == 'true' && '0' || '1' }}
         run: ./action-build.sh archive
 
       - name: Verify macOS bundle contents
@@ -180,6 +182,22 @@ jobs:
           if [[ "${requirement}" != *"${expected_leaf}"* ]]; then
             echo "::error::Squirrel.app certificate leaf does not match the pinned RimeFlow signing certificate."
             exit 1
+          fi
+          sync_core="${app}/Contents/Frameworks/librimeflow_sync_core.dylib"
+          if [[ -f "${sync_core}" ]]; then
+            codesign --verify --strict --verbose=2 "${sync_core}"
+            core_details="$(codesign -dv --verbose=4 "${sync_core}" 2>&1)"
+            printf '%s\n' "${core_details}"
+            printf '%s\n' "${core_details}" | grep -Fqx "Authority=${RIMEFLOW_MACOS_SIGNING_NAME}"
+            if printf '%s\n' "${core_details}" | grep -q "flags=.*adhoc"; then
+              echo "::error::librimeflow_sync_core.dylib fell back to an ad-hoc signature."
+              exit 1
+            fi
+            core_requirement="$(codesign -d -r- "${sync_core}" 2>&1)"
+            if [[ "${core_requirement}" != *"${expected_leaf}"* ]]; then
+              echo "::error::librimeflow_sync_core.dylib certificate leaf does not match the pinned RimeFlow signing certificate."
+              exit 1
+            fi
           fi
 
       - name: Verify RimeFlow checksum and Sparkle appcast signature

@@ -161,6 +161,8 @@ Xcode 27 上均使用受支持的部署目标。
 
 ```sh
 export RIMEFLOW_BUILD=1
+export RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing"
+export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain-db"
 ./action-build.sh archive
 ```
 
@@ -180,7 +182,7 @@ EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；�
 自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留上游
 `Rime.icon`/`rime.pdf`。
 
-固定自签名构建：
+固定自签名构建（RimeFlow 模式必需；上游兼容模式可选）：
 
 ```sh
 export RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing"
@@ -189,8 +191,11 @@ export RIMEFLOW_SPARKLE_EDDSA_KEY_FILE="$HOME/.config/rimeflow/signing/macos/spa
 ./action-build.sh archive
 ```
 
-没有 `DEV_ID` 且未设置 `RIMEFLOW_SIGN_IDENTITY` 时生成 ad-hoc/未公证的验证包；
-不要把它当成正式发布包。外层 `.pkg` 当前保持未签名，内部应用使用固定自签名身份。
+`RIMEFLOW_BUILD=1` 时，Makefile 要求在 `RIMEFLOW_SIGN_IDENTITY` 与上游 `DEV_ID` 至少设置
+一个；两者都没有时 `make package` / `make archive` 会直接失败，不会静默生成 ad-hoc 包。
+仅做明确标注的未签名验证构建时才可设置 `RIMEFLOW_ALLOW_UNSIGNED=1`，该产物不是发布包。
+`make package` 的包目标已强制每次重新签名，旧 `.pkg` 存在也不会跳过签名。外层 `.pkg`
+当前保持未签名，内部应用与内嵌 `librimeflow_sync_core.dylib` 使用固定自签名身份。
 上游模式的 `make_archive` 在没有 Sparkle EdDSA 私钥时会跳过 Appcast 签名；RimeFlow 模式
 在设置 `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时生成 `.pkg.sha256` 和 `appcast.xml`。
 

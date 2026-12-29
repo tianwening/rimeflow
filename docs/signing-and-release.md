@@ -64,9 +64,16 @@ Android 构建签名接入待完成：
   `codesign --force --deep --timestamp=none` 按 `RIMEFLOW_APP_NAME` 重签 `Squirrel.app` 或
   `RimeFlow.app`，随后校验签名、Authority、非 ad-hoc 与 `certificate leaf`；不调用
   Developer ID、notarization、stapler 或 `spctl`。
+  若存在内嵌 `Frameworks/librimeflow_sync_core.dylib`，会单独校验该库的固定证书签名与
+  `certificate leaf`；设置 `RIMEFLOW_MACOS_SIGNING_CERT_SHA1` 时同时校验固定 leaf 指纹。
+  `package/$(APP_NAME).pkg` 目标为 `.PHONY`，`make package` / `make archive` 每次都会重新
+  签名并打包，不会因旧 `.pkg` 存在而跳过签名。`RIMEFLOW_BUILD=1` 缺少签名身份时 Makefile
+  直接失败；仅显式 `RIMEFLOW_ALLOW_UNSIGNED=1` 才允许未签名验证构建。
 - `client-squirrel.yml` 在非 PR 构建中通过 `MACOS_CERTIFICATE` /
   `MACOS_CERTIFICATE_PASSWORD` 注入证书，构建后再次校验，结束时清理临时钥匙串与密钥文件；
-  `workflow_call` 强制要求签名，缺少 Secrets 直接失败。`pull_request` 保持 unsigned/ad-hoc。
+  `workflow_call` 强制要求签名，缺少 Secrets 直接失败。`pull_request` 与缺少 Secrets 且
+  未要求签名的 `workflow_dispatch` 只生成显式 `RIMEFLOW_ALLOW_UNSIGNED=1` 的未签名验证包，
+  不是发布产物。
   校验同时固定 `certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`，防止误用其他证书。
 - 本地已完成真实 CI 产物重签验证：以临时证书及最终生产证书分别重签上一轮
   `Squirrel-1.1.2.pkg` 内的通用 `Squirrel.app`，`codesign --verify --deep --strict` 通过，
@@ -89,6 +96,20 @@ Android 构建签名接入待完成：
   `c2bb165a28ba9ce86b7677ec2d18885ba247e4e3`，DR 稳定为
   `identifier "io.github.tianwening.rimeflow.inputmethod" and certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`。
   `codesign --verify --deep --strict` 通过，`spctl` 仍以未信任证书拒绝（预期）。
+- 2026-12-29 接入同步模块后完成固定签名完整回归：`xcodebuild clean` 后执行
+  `RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64" make package` 与 `make archive`（生产证书
+  `RimeFlow Stable Signing` + 固定 leaf `f22e2c9b...`）通过。最终 `RimeFlow-1.1.2.pkg`
+  为 55,849,618 bytes，SHA-256
+  `96f8a05ea3bc880b093cf2bfbeea1fe5887bb6cc6b5d5a694a45fff77a1016a4`，`.sha256` 校验
+  通过；`RimeFlow.app`（CDHash `679131e569bdb75d8ca9b2211d7f23e8e1604df1`）和内嵌
+  universal `librimeflow_sync_core.dylib`（CDHash
+  `626ff84f9d60da95f850d61f12610073aeb826c7`）均为 `flags=0x0(none)`、
+  `Authority=RimeFlow Stable Signing`、DR 绑定 `certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`；
+  `verify-macos-app.sh`、`codesign --verify --deep --strict` 与 `RimeFlow --help` 冒烟均通过。
+  本轮定位并修复了旧 `package/RimeFlow.pkg` 存在时 `make package` 跳过签名 recipe、留下
+  ad-hoc 应用的缺陷（改为 phony 包目标并增加签名守卫）；本地未设置
+  `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE`，因此 `make_archive` 按设计跳过本地 Appcast 生成，
+  Appcast 签名仍由带 Secret 的 CI 验证。
 - **关键边界**：固定自签名可保留 TCC 权限（辅助功能、麦克风等），但从 ad-hoc 升级到固定证书
   版本时用户需重新授权一次；且 `login.keychain-db` ACL 对不受信任证书可能回退到 CDHash
   匹配，更新后仍可能弹密码框。同步密钥存储需在 Phase 1 单独验证，不能承诺所有钥匙串项
@@ -141,8 +162,13 @@ Android 构建签名接入待完成：
 
 - 使用完整 Xcode 构建；默认 `RIMEFLOW_BUILD=0` 生成 `Squirrel.app`，
   `RIMEFLOW_BUILD=1` 生成独立标识的 `RimeFlow.app`。
-- `make package` 在没有 `DEV_ID` 且没有 `RIMEFLOW_SIGN_IDENTITY` 时保留上游 ad-hoc 构建，
-  不执行 Developer ID 签名、公证和 stapling。
+- `make package` / `make archive` 在打包前强制重签应用，旧 `.pkg` 存在也不会跳过；
+  `RIMEFLOW_BUILD=1` 缺少 `RIMEFLOW_SIGN_IDENTITY`/`DEV_ID` 时直接失败，不会静默产出
+  ad-hoc 包；只有显式 `RIMEFLOW_ALLOW_UNSIGNED=1` 才允许未签名验证构建。
+  Xcode 直接生成的中间 release app 在重签前仍可能是 ad-hoc，因此交付/安装必须使用
+  `make package` 或 `make archive` 的最终产物。
+- `RIMEFLOW_BUILD=0` 的上游兼容构建在未配置签名时保持上游行为，不执行 Developer ID
+  签名、公证和 stapling；该产物同样不是 RimeFlow 发布包。
 - 设置 `RIMEFLOW_SIGN_IDENTITY`（以及可选的 `RIMEFLOW_SIGN_KEYCHAIN`）时走稳定自签名路径，
   由 `package/sign_app_self_signed` 重签应用；`DEV_ID` 与该变量互斥，上游 Developer ID
   路径保持不变。

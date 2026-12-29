@@ -26,7 +26,8 @@
 | macOS | 鼠须管真实输入 `nihao` → 「你好」 | **已验证通过**（候选窗口与上屏证据齐全） |
 | macOS | RimeFlow 输入源、真实输入与官方 Squirrel 共存 | **已验证通过**（第 9.1、9.3 节，内建屏 TextEdit 与系统设置；注销重登后输入源保留，首次按键按需拉起；全新安装后首次自动注册仍待验） |
 | macOS | RimeFlow.app 品牌包安装、签名、图标、独立标识与配置保留 | **已验证通过**（静态 + 运行时证据） |
-| 双端 | Windows ↔ macOS 剪贴板同步 | **未开始**：仅完成接入点定位与实施顺序 |
+| macOS | RimeFlow 固定签名完整构建与 PKG 归档（Xcode 27.3） | **已验证通过**（第 11 节；仅构建/签名/打包，未安装新包） |
+| 双端 | Windows ↔ macOS 剪贴板同步 | **未开始**：Windows 端尚未接线；macOS 端已实现并完成本地 Swift/Swift 与 Swift/Rust CLI 联调（见 roadmap） |
 
 ---
 
@@ -838,3 +839,65 @@ macOS 侧：
   `sudo sh scripts/uninstall-macos.sh --yes` 后核对，再执行
   `sudo sh scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.1.2.pkg`，
   随后在内建屏 TextEdit 分别用 RimeFlow 与官方 Squirrel 做 `nihao`→「你好」回归。
+
+---
+
+## 11. 2026-12-29 macOS 固定签名完整构建回归（通过，未安装）
+
+本节为后续 P0-A 同步模块接入后的构建回归，不替代第 10.3 节的系统安装/卸载/输入回归基线。
+
+### 11.1 修复的打包签名缺陷
+
+- 旧 `clients/macos/Makefile` 的 `package/RimeFlow.pkg` 是普通文件目标；当该文件已存在时，
+  `make package` 会认为目标最新而跳过整个 recipe，导致只执行 `release` 生成 ad-hoc app，
+  既不调用固定证书签名脚本，也不重新打包。
+- 修复：将 `$(PACKAGE)` 声明为 `.PHONY`，保证每次 `make package` / `make archive` 都重新
+  签名并调用 `make_package`；同时为 `RIMEFLOW_BUILD=1` 增加签名守卫——未提供
+  `RIMEFLOW_SIGN_IDENTITY`（或上游 `DEV_ID`）时直接失败，仅显式
+  `RIMEFLOW_ALLOW_UNSIGNED=1` 才允许未签名验证构建。
+- `package/sign_app_self_signed` 增加可选 `RIMEFLOW_MACOS_SIGNING_CERT_SHA1` leaf 固定校验，
+  并在存在内嵌 `Contents/Frameworks/librimeflow_sync_core.dylib` 时单独校验其固定证书
+  Authority、非 ad-hoc 与 `certificate leaf`。CI `client-squirrel.yml` 同步增加内嵌同步库
+  签名校验，并在未签名分支显式传入 `RIMEFLOW_ALLOW_UNSIGNED=1`。
+
+### 11.2 实测命令与实际产物
+
+环境：Xcode 27.3（`27C47`），`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，
+`ARCHS="arm64 x86_64"`，`RIMEFLOW_BUILD=1`，`RIMEFLOW_SIGN_IDENTITY="RimeFlow Stable Signing"`，
+`RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain-db"`，
+`RIMEFLOW_MACOS_SIGNING_CERT_SHA1="f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`，未设置
+`RIMEFLOW_SPARKLE_EDDSA_KEY_FILE`。
+
+1. 执行 `xcodebuild -project Squirrel.xcodeproj -scheme Squirrel -derivedDataPath build clean`
+   后执行 `make package`：退出码 0，日志确认重新签名并覆盖旧 `package/RimeFlow.pkg`。
+2. 删除已确认未被 Git 跟踪的旧版本化产物后执行 `make archive`：退出码 0，生成
+   `package/RimeFlow-1.1.2.pkg` 与 `package/RimeFlow-1.1.2.pkg.sha256`。
+3. 签名与门禁结果：
+   - `RimeFlow.app`：Mach-O universal（`x86_64 arm64`），`flags=0x0(none)`，
+     `Authority=RimeFlow Stable Signing`，CDHash
+     `679131e569bdb75d8ca9b2211d7f23e8e1604df1`，designated requirement 为
+     `identifier "io.github.tianwening.inputmethod.RimeFlow" and certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`。
+   - `Contents/Frameworks/librimeflow_sync_core.dylib`：Mach-O universal（`x86_64 arm64`），
+     `flags=0x0(none)`，`Authority=RimeFlow Stable Signing`，CDHash
+     `626ff84f9d60da95f850d61f12610073aeb826c7`，designated requirement 为
+     `identifier "librimeflow_sync_core" and certificate leaf = H"f22e2c9b378da2f66315b4c3310a65e03bbe02f3"`。
+   - `codesign --verify --deep --strict` 对 app 通过（覆盖内嵌 Sparkle、rime 插件与同步库），
+     对同步库单独 `--strict` 通过；`scripts/verify-macos-app.sh` 通过（Bundle ID、连接名、
+     输入源、librime 1.19.0、资源与独立标识）。
+   - `RimeFlow --help` 冒烟退出码 0。
+4. 归档产物：
+   - `RimeFlow-1.1.2.pkg` 55,849,618 bytes，SHA-256
+     `96f8a05ea3bc880b093cf2bfbeea1fe5887bb6cc6b5d5a694a45fff77a1016a4`；在
+     `clients/macos/package/` 下 `shasum -a 256 -c RimeFlow-1.1.2.pkg.sha256` 返回 `OK`。
+   - 外层 `.pkg` 无签名（`pkgutil --check-signature` 为 `no signature`，预期，TCC 识别的是
+     其内固定签名 app）；`pkgutil --payload-files` 可列出 565 项载荷条目。
+   - 因本地未设置 `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE`，`make_archive` 按设计跳过 Appcast
+     生成；本轮未重新生成 `appcast.xml`，也未执行 Sparkle 更新签名。
+
+### 11.3 本轮验证边界
+
+- **已实测**：上述固定证书构建、签名、双架构、内嵌同步库签名、DR/leaf 指纹、PKG 归档与
+  SHA-256 校验，以及签名守卫和旧包强制重签行为。
+- **未执行**：安装本轮新 PKG 到 `/Library/Input Methods`、卸载/重装、系统设置/TIS 变更、
+  真实 Keychain 升级继承、内建屏 IMK 输入/候选延迟回归、Sparkle Appcast 生成与更新、
+  x86_64 运行态（本机无 Rosetta）；未改动系统已安装的 `RimeFlow.app` 和外接显示器输入源。

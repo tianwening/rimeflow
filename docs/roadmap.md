@@ -163,14 +163,25 @@
     `librimeflow_sync_core.a/.dylib` 与 arm64 Swift FFI 动态/静态探针）；首次完整
     Release 构建暴露 `Copy RimeFlow sync core` 未声明脚本输出导致 Xcode 脚本沙盒拒绝写入，
     已在 `Squirrel.xcodeproj` 补 `outputPaths` 并改为仅在 `Frameworks` 目录缺失时创建；
-    随后 `xcodebuild clean` + `make release RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64"` 干净构建通过；
-    `scripts/verify-macos-app.sh`、`codesign --verify --deep --strict`、`lipo -archs`、
-    `Frameworks/librimeflow_sync_core.dylib`（x86_64+arm64、已随 app 签名）及
-    `RimeFlow --help` 冒烟全部通过（ad-hoc 验证构建，已启用 `network.client` 与
-    `disable-library-validation` entitlements）。增量构建目录残留旧 `Rime.icns` 会触发校验失败，
-    已通过干净构建规避（仅针对 `clients/macos/build` 派生数据执行 `xcodebuild clean`）。
-  - **尚未验证**：将本产物实际安装到输入法目录后的 IMK 输入/候选延迟回归、真实 Keychain
-    权限与升级继承、固定自签名 PKG 重打包回归（本轮未改动系统已安装应用，未执行真实签名）。
+    随后 `xcodebuild clean` + `RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64" make package`
+    与 `make archive` 以生产固定证书 `RimeFlow Stable Signing` 完成构建/重签/打包：
+    `RimeFlow-1.1.2.pkg` 55,849,618 bytes，SHA-256
+    `96f8a05ea3bc880b093cf2bfbeea1fe5887bb6cc6b5d5a694a45fff77a1016a4`，
+    `.pkg.sha256` 校验通过；`RimeFlow.app`（x86_64+arm64，CDHash
+    `679131e569bdb75d8ca9b2211d7f23e8e1604df1`）与内嵌
+    `librimeflow_sync_core.dylib`（x86_64+arm64，CDHash
+    `626ff84f9d60da95f850d61f12610073aeb826c7`）均为 `flags=0x0(none)`、
+    `Authority=RimeFlow Stable Signing`、DR 绑定固定 leaf
+    `f22e2c9b378da2f66315b4c3310a65e03bbe02f3`；`codesign --verify --deep --strict`、
+    `scripts/verify-macos-app.sh`、`lipo -archs` 与 `RimeFlow --help` 冒烟均通过
+    （已启用 `network.client` 与 `disable-library-validation` entitlements）。同时修复旧
+    `package/RimeFlow.pkg` 存在时 `make package` 跳过签名 recipe 的问题（包目标改 `.PHONY`），
+    并为 `RIMEFLOW_BUILD=1` 增加签名守卫，缺少签名身份时失败而非静默产出 ad-hoc 包。
+    本地未设置 `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE`，故该次 `make archive` 跳过 Appcast 生成；
+    增量构建目录残留旧 `Rime.icns` 会触发校验失败，已通过干净构建规避。
+  - **尚未验证**：将本轮新包实际安装到输入法目录后的 IMK 输入/候选延迟回归、真实 Keychain
+    权限与升级继承、带 Secret 的 Appcast 生成本地复测、x86_64 运行态；本轮未改动系统已安装
+    `/Library/Input Methods/RimeFlow.app`。
 - Windows（P0-B，**未完成，顺延**）：已生成同步服务草稿（WinHTTP/WebSocket、DPAPI 存储、
   `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监听、托盘入口设计），但**尚未接入
   `WeaselServer`/托盘菜单/工程文件，未编译、未联测**。Windows 主机当前关机离线，
