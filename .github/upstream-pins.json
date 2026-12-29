@@ -11,7 +11,7 @@
       "upstream_url": "https://github.com/rime/weasel.git",
       "ref": "0.18.0",
       "base_commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
-      "commit": "f5941e0c582857d6058f22af2418eb293f827d47",
+      "commit": "17b26bb95bed29d17e3400c08e3bd8a9bba47be6",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
