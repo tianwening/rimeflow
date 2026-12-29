@@ -145,8 +145,8 @@
     `_FILE_OFFSET_BITS=32`（不修改 librime 核心源码）；实际 `armeabi-v7a` 构建尚待验证。
   - 已实测通过：`./gradlew spotlessApply`、`:app:testDebugUnitTest --tests
     'com.osfans.trime.rimeflow.RimeFlowStoreTest'`、`:app:assembleDebug
-    -Pandroid.injected.build.abi=arm64-v8a`（Debug APK 产物位于
-    `clients/android/app/build/outputs/apk/debug/`）。
+    -Pandroid.injected.build.abi=arm64-v8a`（注入 ABI 构建的 Debug APK 产物位于
+    `clients/android/app/build/intermediates/apk/debug/`，包内仅含 `arm64-v8a` JNI 库）。
   - 未验证：真机 Keystore 加解密/备份排除回归、`armeabi-v7a` 实际编译、Release APK 签名与构建、
     全 ABI 测试。
 - macOS（P0-A，**已实现代码并接入工程，运行态联调见下**）：
