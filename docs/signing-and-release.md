@@ -292,8 +292,16 @@ RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。�
 - **命令行安装/更新**：`scripts/install-windows.ps1` 支持最新稳定 Release、`-Tag`、本地
   `-Installer`、`-DryRun` 与 `-Silent`；校验 `.sha256` 和固定 Authenticode 证书 SHA-1 后
   再启动安装包，不触碰 `%APPDATA%\Rime`。
-- **当前验证边界**：脚本交叉校验与代码检查已通过；Windows CI（`rimeflow_build=true`）构建与
-  公网 Release 下载升级将在本轮提交后继续验证。
+- **云端构建记录**：`client-weasel.yml` run `52450979338`（`rimeflow_build=true`、
+  `require_signing=true`，首轮拉取 `setup-msvc-dev` 超时，重试后 6m17s 全绿通过）产出
+  `weasel-0.18.0.3.4e2e8dc-installer.exe`（`file_version=0.18.0.3`，13,161,432 bytes，
+  SHA-256 `fc334584aab3b0ce8528565c7ec9efc856eafa27c19b7f49a2b1a9f2bd30099f`）、
+  `.exe.sha256` 与 `windows-appcast.xml`。CI 已实测确认 x64 与 Win32 两个
+  `WeaselServer.exe` 均内嵌 RimeFlow HTTPS 更新源与固定 EdDSA 公钥，`.exe.sha256` 匹配，
+  `windows-appcast.xml` EdDSA 签名校验与 Authenticode 指纹校验均通过。
+  注意：现有 `v1.1.2` 草稿 Release 仍包含本轮改造前的旧 Windows 安装包，需下次打标签触发
+  `release-draft.yml` 才会带入新的 `windows-appcast.xml` 与 `.exe.sha256`；Windows 实机
+  WinSparkle 应用内跨版本升级与 `scripts/install-windows.ps1` 公网下载安装尚未实测。
 
 ### 4.3 当前 TSF 标识与共存风险
 
