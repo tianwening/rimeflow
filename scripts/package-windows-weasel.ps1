@@ -13,6 +13,16 @@ param(
 
   [string]$ReportPath,
 
+  [string]$WinSparkleKeyFile,
+
+  [string]$ExpectedEdDsaPublicKey,
+
+  [string]$AppcastPath,
+
+  [string]$ReleaseTag,
+
+  [string]$Repository = "tianwening/rimeflow",
+
   [switch]$ReleaseBuild
 )
 
@@ -46,6 +56,7 @@ function Get-WeaselBuildInfo {
     return [pscustomobject]@{
       version = $version
       build = 0
+      file_version = "$version.0"
       product_version = "$version.0"
     }
   }
@@ -80,6 +91,7 @@ function Get-WeaselBuildInfo {
   return [pscustomobject]@{
     version = $version
     build = $build
+    file_version = "$version.$build"
     product_version = $productVersion
   }
 }
@@ -189,13 +201,81 @@ if ($signingEnabled) {
   & $signScript @signArgs
 }
 
+$installerSize = (Get-Item -LiteralPath $installer).Length
+$installerSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+$installerSha256Path = "$installer.sha256"
+[System.IO.File]::WriteAllText(
+  $installerSha256Path,
+  "$installerSha256  $(Split-Path -Leaf $installer)`n",
+  (New-Object System.Text.UTF8Encoding($false))
+)
+
+$generatedAppcastPath = $null
+if (-not [string]::IsNullOrWhiteSpace($WinSparkleKeyFile)) {
+  if (-not (Test-Path -LiteralPath $WinSparkleKeyFile -PathType Leaf)) {
+    throw "WinSparkle EdDSA key file was not found: $WinSparkleKeyFile"
+  }
+  $signUpdateScript = Join-Path $PSScriptRoot "signing\sign-winsparkle-update.mjs"
+  if (-not (Test-Path -LiteralPath $signUpdateScript -PathType Leaf)) {
+    throw "WinSparkle signing script was not found: $signUpdateScript"
+  }
+  $node = Get-Command "node" -ErrorAction SilentlyContinue
+  if ($null -eq $node) {
+    throw "node is required to sign the Windows WinSparkle appcast."
+  }
+
+  if (-not [string]::IsNullOrWhiteSpace($ExpectedEdDsaPublicKey)) {
+    $derivedPubkey = (& $node.Source $signUpdateScript --print-pubkey --key-file $WinSparkleKeyFile).Trim()
+    if ($LASTEXITCODE -ne 0) {
+      throw "Failed to derive WinSparkle EdDSA public key."
+    }
+    if ($derivedPubkey -ne $ExpectedEdDsaPublicKey.Trim()) {
+      throw "WinSparkle EdDSA key file does not match the pinned public key."
+    }
+  }
+
+  $tag = $ReleaseTag
+  if ([string]::IsNullOrWhiteSpace($tag)) {
+    if ($env:GITHUB_REF_TYPE -eq "tag" -and -not [string]::IsNullOrWhiteSpace($env:GITHUB_REF_NAME)) {
+      $tag = $env:GITHUB_REF_NAME
+    } else {
+      $tag = "v$($buildInfo.version)"
+    }
+  }
+  if ([string]::IsNullOrWhiteSpace($AppcastPath)) {
+    $AppcastPath = Join-Path (Split-Path -Parent $installer) "windows-appcast.xml"
+  } else {
+    $AppcastPath = [System.IO.Path]::GetFullPath($AppcastPath)
+  }
+
+  $installerName = Split-Path -Leaf $installer
+  $downloadUrl = "https://github.com/$Repository/releases/download/$tag/$installerName"
+  & $node.Source $signUpdateScript `
+    --sign `
+    --key-file $WinSparkleKeyFile `
+    --file $installer `
+    --out-appcast $AppcastPath `
+    --version $buildInfo.file_version `
+    --short-version $buildInfo.product_version `
+    --download-url $downloadUrl `
+    --appcast-url "https://github.com/$Repository/releases/latest/download/windows-appcast.xml" `
+    --title "流韵输入法 Windows $($buildInfo.product_version)"
+  if ($LASTEXITCODE -ne 0) {
+    throw "Failed to sign Windows WinSparkle appcast."
+  }
+  $generatedAppcastPath = $AppcastPath
+}
+
 $summary = [pscustomobject]@{
   weasel_version = $buildInfo.version
   weasel_build = $buildInfo.build
+  file_version = $buildInfo.file_version
   product_version = $buildInfo.product_version
   installer_path = $installer
-  installer_size_bytes = (Get-Item -LiteralPath $installer).Length
-  installer_sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+  installer_sha256_path = $installerSha256Path
+  installer_size_bytes = $installerSize
+  installer_sha256 = $installerSha256
+  appcast_path = $generatedAppcastPath
   signing_enabled = $signingEnabled
   expected_thumbprint = $ExpectedThumbprint
   binary_sign_report = $binaryReportPath

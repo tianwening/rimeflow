@@ -8,10 +8,20 @@ on:
         required: false
         type: boolean
         default: true
+      rimeflow_build:
+        description: Enable RimeFlow self-hosted WinSparkle feed and EdDSA key verification
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       require_signing:
         description: Fail instead of building unsigned when signing secrets are missing
+        required: false
+        type: boolean
+        default: false
+      rimeflow_build:
+        description: Enable RimeFlow self-hosted WinSparkle feed and EdDSA key verification
         required: false
         type: boolean
         default: false
@@ -33,6 +43,9 @@ jobs:
       BOOST_ROOT: ${{ github.workspace }}\clients\windows\deps\boost_1_84_0
       SDKVER: 10.0.19041.0
       RIMEFLOW_WINDOWS_SIGNING_SHA1: "495491888456310D5F086EE86472320A28D8508E"
+      RIMEFLOW_BUILD: ${{ inputs.rimeflow_build && '1' || '0' }}
+      RIMEFLOW_WINSPARKLE_EDDSA_PUBKEY: "CV+nQ1ugrGf8bJ8ABxbFptngaThnZBNXTcufMMtMdE8="
+      RIMEFLOW_WINDOWS_APPCAST_URL: "https://github.com/tianwening/rimeflow/releases/latest/download/windows-appcast.xml"
     defaults:
       run:
         working-directory: clients/windows
@@ -171,6 +184,31 @@ jobs:
           "RIMEFLOW_WINDOWS_PFX_PATH=$pfx" >> $env:GITHUB_ENV
           "RIMEFLOW_WINDOWS_PASS_PATH=$pass" >> $env:GITHUB_ENV
 
+      - name: Materialize WinSparkle update signing key
+        if: inputs.rimeflow_build && steps.signing.outputs.enabled == 'true'
+        working-directory: .
+        shell: pwsh
+        env:
+          WINSPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.WINSPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:WINSPARKLE_EDDSA_PRIVATE_KEY)) {
+            Write-Error "WINSPARKLE_EDDSA_PRIVATE_KEY is required for signed RimeFlow Windows builds."
+            exit 1
+          }
+          $keyPath = Join-Path $env:RUNNER_TEMP 'rimeflow-winsparkle-ed25519.key'
+          [IO.File]::WriteAllText($keyPath, $env:WINSPARKLE_EDDSA_PRIVATE_KEY.Trim() + "`n", [Text.UTF8Encoding]::new($false))
+          $acl = Get-Acl -LiteralPath $keyPath
+          $acl.SetAccessRuleProtection($true, $false)
+          $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            [System.Security.Principal.WindowsIdentity]::GetCurrent().Name,
+            'FullControl',
+            'Allow'
+          )
+          $acl.SetAccessRule($rule)
+          Set-Acl -LiteralPath $keyPath -AclObject $acl
+          "RIMEFLOW_WINSPARKLE_KEY_PATH=$keyPath" >> $env:GITHUB_ENV
+
       - name: Package and sign Weasel installer
         working-directory: .
         shell: pwsh
@@ -185,6 +223,11 @@ jobs:
             $params.PfxPath = $env:RIMEFLOW_WINDOWS_PFX_PATH
             $params.PassphraseFile = $env:RIMEFLOW_WINDOWS_PASS_PATH
           }
+          if ($env:RIMEFLOW_WINSPARKLE_KEY_PATH) {
+            $params.WinSparkleKeyFile = $env:RIMEFLOW_WINSPARKLE_KEY_PATH
+            $params.ExpectedEdDsaPublicKey = $env:RIMEFLOW_WINSPARKLE_EDDSA_PUBKEY
+            $params.Repository = $env:GITHUB_REPOSITORY
+          }
           & "$env:GITHUB_WORKSPACE\scripts\package-windows-weasel.ps1" @params
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
@@ -193,6 +236,46 @@ jobs:
       - name: Test language profile helper
         shell: powershell
         run: .\test\TestWeaselLanguageProfile.ps1
+
+      - name: Verify RimeFlow WinSparkle config, checksum, and appcast signature
+        if: inputs.rimeflow_build
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reportPath = "$env:GITHUB_WORKSPACE\clients\windows\deps\weasel-package-signing-report.json"
+          $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+          foreach ($exe in @(
+            "$env:GITHUB_WORKSPACE\clients\windows\output\WeaselServer.exe",
+            "$env:GITHUB_WORKSPACE\clients\windows\output\Win32\WeaselServer.exe"
+          )) {
+            $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
+            if (-not $raw.Contains($env:RIMEFLOW_WINDOWS_APPCAST_URL)) {
+              throw "Missing RimeFlow Windows appcast URL in $exe"
+            }
+            if (-not $raw.Contains($env:RIMEFLOW_WINSPARKLE_EDDSA_PUBKEY)) {
+              throw "Missing RimeFlow WinSparkle EdDSA public key in $exe"
+            }
+            Write-Host "Verified RimeFlow update config embedded in $exe"
+          }
+          $actualSha = (Get-FileHash -LiteralPath $report.installer_path -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sidecarSha = ((Get-Content -LiteralPath $report.installer_sha256_path -TotalCount 1) -split '\s+')[0].ToLowerInvariant()
+          if ($actualSha -ne $sidecarSha) {
+            throw "SHA-256 sidecar mismatch: expected $sidecarSha, got $actualSha"
+          }
+          if ('${{ steps.signing.outputs.enabled }}' -eq 'true') {
+            if (-not $report.appcast_path -or -not (Test-Path -LiteralPath $report.appcast_path -PathType Leaf)) {
+              throw "Expected signed windows-appcast.xml was not generated."
+            }
+            node "$env:GITHUB_WORKSPACE\scripts\signing\sign-winsparkle-update.mjs" `
+              --verify `
+              --pubkey $env:RIMEFLOW_WINSPARKLE_EDDSA_PUBKEY `
+              --file $report.installer_path `
+              --appcast $report.appcast_path
+            if ($LASTEXITCODE -ne 0) {
+              throw "WinSparkle appcast EdDSA signature verification failed."
+            }
+          }
 
       - name: Verify Windows signatures
         if: steps.signing.outputs.enabled == 'true'
@@ -236,6 +319,8 @@ jobs:
             "- Installer: $($report.installer_path)"
             "- Installer SHA-256: $($report.installer_sha256)"
             "- Installer size: $($report.installer_size_bytes) bytes"
+            "- RimeFlow update mode: $($env:RIMEFLOW_BUILD)"
+            "- Appcast: $($report.appcast_path)"
           ) >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload Weasel installer artifact
@@ -243,7 +328,10 @@ jobs:
         with:
           name: rimeflow-weasel-${{ steps.signing.outputs.enabled == 'true' && 'signed' || 'unsigned' }}
           if-no-files-found: error
-          path: clients/windows/output/archives/weasel*.exe
+          path: |
+            clients/windows/output/archives/weasel*.exe
+            clients/windows/output/archives/weasel*.exe.sha256
+            clients/windows/output/archives/windows-appcast.xml
 
       - name: Upload Windows signing report
         if: steps.signing.outputs.enabled == 'true'
@@ -258,7 +346,7 @@ jobs:
         working-directory: .
         shell: pwsh
         run: |
-          foreach ($path in @($env:RIMEFLOW_WINDOWS_PFX_PATH, $env:RIMEFLOW_WINDOWS_PASS_PATH)) {
+          foreach ($path in @($env:RIMEFLOW_WINDOWS_PFX_PATH, $env:RIMEFLOW_WINDOWS_PASS_PATH, $env:RIMEFLOW_WINSPARKLE_KEY_PATH)) {
             if ($path -and (Test-Path -LiteralPath $path)) {
               Remove-Item -LiteralPath $path -Force
             }

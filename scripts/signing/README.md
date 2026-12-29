@@ -204,6 +204,25 @@ UAC 或其他系统安全机制。
 当前 Windows 构建仍保留上游 Weasel 的显示名、CLSID 与注册表路径作为 Phase 0 验证产物，
 不是可发布的 RimeFlow 正式安装包。SmartScreen 交互提示与独立 RimeFlow TSF 标识仍待验证。
 
+### WinSparkle EdDSA 更新签名
+
+Windows 应用内更新使用独立于 macOS Sparkle 的 Ed25519 密钥对：
+
+```sh
+node scripts/signing/generate-winsparkle-key.mjs
+gh secret set WINSPARKLE_EDDSA_PRIVATE_KEY --repo tianwening/rimeflow \
+  < ~/.config/rimeflow/signing/windows/winsparkle_ed25519_private.key
+```
+
+- 私钥默认保存在 `~/.config/rimeflow/signing/windows/winsparkle_ed25519_private.key`
+  （权限 `0600`），严禁提交或打印。
+- 对应 Base64 公钥固定在 `clients/windows/WeaselServer/RimeFlowUpdate.h` 与
+  `.github/workflows/client-weasel.yml`：`CV+nQ1ugrGf8bJ8ABxbFptngaThnZBNXTcufMMtMdE8=`。
+- `scripts/signing/sign-winsparkle-update.mjs` 提供 `--print-pubkey`、`--sign` 与
+  `--verify`，生成并校验 `windows-appcast.xml`（避免与 macOS 的 `appcast.xml` 重名）。
+- `scripts/install-windows.ps1` 提供命令行下载、校验 SHA-256 与 Authenticode 指纹后安装的
+  更新通道。
+
 ## Android
 
 生成长期 Release Keystore：

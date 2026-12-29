@@ -265,7 +265,37 @@ RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。�
   不保证消除 SmartScreen 首次提示。
 - 发布流程记录签名状态和校验和；未签名包必须标为开发验证。
 
-### 4.2 当前 TSF 标识与共存风险
+### 4.2 Windows 更新渠道（WinSparkle + 命令行）
+
+- **独立更新密钥**：Windows 不复用上游 Rime 的更新源或密钥，也不复用 macOS Sparkle 的
+  Ed25519 私钥，而是单独生成 Windows WinSparkle Ed25519 密钥对：
+  - 私钥：`~/.config/rimeflow/signing/windows/winsparkle_ed25519_private.key`（权限 `0600`，
+    不入库），并写入 GitHub Secret `WINSPARKLE_EDDSA_PRIVATE_KEY`；
+  - 公钥（Base64，32 字节）：`CV+nQ1ugrGf8bJ8ABxbFptngaThnZBNXTcufMMtMdE8=`，固定在
+    `clients/windows/WeaselServer/RimeFlowUpdate.h` 与 `.github/workflows/client-weasel.yml`。
+- **应用内更新（WinSparkle 0.9.2）**：
+  - `clients/windows/include/winsparkle.h` 与 `winsparkle-version.h` 已同步至 `v0.9.2`（与 CI
+    实际编译的 WinSparkle 版本一致），支持 `win_sparkle_set_eddsa_public_key`。
+  - 通过 `WeaselServer/Directory.Build.props` 在 `RIMEFLOW_BUILD=1` 时启用 `RIMEFLOW_BUILD`
+    宏；默认上游构建保持原行为，便于继续合并 `rime/weasel` 更新。
+  - `RimeFlowUpdate.h` 在启动和 `/update` 手动检查前都会统一设置注册表路径、语言、4 段数字
+    `FILE_VERSION`、自有 HTTPS 更新源
+    `https://github.com/tianwening/rimeflow/releases/latest/download/windows-appcast.xml`（与
+    macOS 的 `appcast.xml` 分开命名）以及 EdDSA 公钥；若公钥设置失败则不发起检查。
+- **签名脚本与打包**：
+  - `scripts/signing/generate-winsparkle-key.mjs` 生成独立密钥对（拒绝覆盖已有私钥）。
+  - `scripts/signing/sign-winsparkle-update.mjs` 基于 Node.js 原生 `crypto` 生成并校验
+    `windows-appcast.xml`（`sparkle:os="windows"`、`sparkle:edSignature`、`length`）和
+    `.exe.sha256`；本地已与 macOS Sparkle `sign_update --verify` 完成交叉校验通过。
+  - `scripts/package-windows-weasel.ps1` 始终生成 `.exe.sha256`；传入 `-WinSparkleKeyFile`
+    时校验派生公钥与固定公钥一致，并输出带签名的 `windows-appcast.xml`。
+- **命令行安装/更新**：`scripts/install-windows.ps1` 支持最新稳定 Release、`-Tag`、本地
+  `-Installer`、`-DryRun` 与 `-Silent`；校验 `.sha256` 和固定 Authenticode 证书 SHA-1 后
+  再启动安装包，不触碰 `%APPDATA%\Rime`。
+- **当前验证边界**：脚本交叉校验与代码检查已通过；Windows CI（`rimeflow_build=true`）构建与
+  公网 Release 下载升级将在本轮提交后继续验证。
+
+### 4.3 当前 TSF 标识与共存风险
 
 上游固定版本使用：
 
