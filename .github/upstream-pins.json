@@ -25,7 +25,7 @@
       "upstream_url": "https://github.com/rime/squirrel.git",
       "ref": "1.1.2",
       "base_commit": "876adebaf2f612951dcdca8a591de65401222b9a",
-      "commit": "028e4203d65c069abe9f5dfb47126a4563811261",
+      "commit": "b59129d3333a9523c62db78685fe2ec72eff9a56",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
