@@ -28,6 +28,42 @@
 如果确实需要清理多个文件或目录，应停止操作并交给用户手动处理，或逐个取得明确确认。
 清理命令也不得通过通配符或模式匹配间接执行。
 
+### 受限例外：构建产物、缓存与临时测试目录
+
+上面「禁止批量删除」对下列白名单目录有受限例外：目标明显闲置或磁盘空间紧张时，agent 可以
+自行清理，并在汇报中写明路径与释放空间，无需逐次确认。白名单之外的一切删除仍按上面的规则
+执行：一次只删一个明确路径的普通文件，或请用户手动处理。
+
+允许清理的白名单（仅限这些）：
+
+- Rust：`target/`
+- Node / 前端：`node_modules/`、`.next/`、`.nuxt/`、`.turbo/`、`.svelte-kit/`、`.output/`、
+  `.parcel-cache/`、`.vite/`、`coverage/`
+- Python：`.venv/`、`venv/`、`__pycache__/`、`.mypy_cache/`、`.pytest_cache/`、`.ruff_cache/`、`.tox/`
+- Flutter / Dart：`build/`、`.dart_tool/`；Swift：`.build/`
+- 全局缓存：`~/.npm`、`~/.cache/<缓存目录>`、`~/Library/Caches/<缓存目录>`、`~/.cargo/registry`、
+  `~/Library/Developer/Xcode/DerivedData`
+- 仅当未被 git 跟踪时：`dist/`（`git ls-files` 有内容就不得删除）
+- 临时测试目录：系统临时目录（`/tmp/`、`/private/tmp/`、`$TMPDIR`）下由当前会话或测试明确创建的
+  独立临时目录（例如一次性测试数据、构建验证副本、日志目录），须确认不再使用且不含真实用户数据、
+  仓库源码或唯一备份
+
+执行例外时必须同时满足：
+
+1. 目标必须是明确的绝对路径，末级目录名属于上述白名单，或为系统临时根目录下的单个独立临时
+   测试目录；不得用通配符 / glob / xargs / find 批量匹配，不得直接删除系统临时根目录本身。
+2. 删除前用 `git ls-files <目录>` 确认其中没有任何被跟踪内容；有就跳过并告诉用户。
+3. `cargo clean` 必须指向含 `Cargo.toml` 的目录（`cargo clean --manifest-path <dir>/Cargo.toml`；
+   Tauri 项目常在 `src-tauri/` 下）。每个 git worktree 各自有 `target/`，也要各自清理。
+4. `build/` 与 `dist/` 最容易混入非编译产物（如 `saymint/build/asr-models` 是可再下载的模型资产、
+   `saymint/output/` 可能含发布包）；不确定就不删，改问用户。
+5. 清理前确认没有正在进行的构建 / 编辑器正在使用该目录；清理后在汇报中写明删了哪些路径、
+   释放了多少空间。
+6. 大构建（Rust / Tauri / Flutter / Electron）开始前先 `df -h`；可用空间少于约 10 GB 时先按
+   白名单清理并告知用户。
+7. 发现大量过期 worktree 时提醒用户用 `git worktree list` / `git worktree prune` 处理（worktree
+   目录本身不在白名单内，不能自行删）。
+
 ## 仓库与子模块
 
 - 三个客户端必须保持为 GitHub Fork，不得用复制源码替代 Fork。
