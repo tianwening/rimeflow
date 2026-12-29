@@ -114,6 +114,7 @@ docker compose up --build
 - [许可与来源记录](licenses/README.md)
 - [雾凇拼音集成与九键适配](docs/rime-ice.md)
 - [输入方案独立更新机制](docs/rime-resource-updates.md)
+- [语音输入方案](docs/voice-input-plan.md)
 - [路线图](docs/roadmap.md)
 
 ### 许可证
