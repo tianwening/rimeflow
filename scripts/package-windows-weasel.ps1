@@ -169,10 +169,12 @@ if ($signingEnabled) {
 
 Push-Location -LiteralPath $root
 try {
+  $rimeflowBuild = if ($env:RIMEFLOW_BUILD -eq "1") { "1" } else { "0" }
   & $makensis `
     "/DWEASEL_VERSION=$($buildInfo.version)" `
     "/DWEASEL_BUILD=$($buildInfo.build)" `
     "/DPRODUCT_VERSION=$($buildInfo.product_version)" `
+    "/DRIMEFLOW_BUILD=$rimeflowBuild" `
     "output\install.nsi"
   if ($LASTEXITCODE -ne 0) {
     throw "makensis failed with exit code $LASTEXITCODE."

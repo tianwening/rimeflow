@@ -208,12 +208,13 @@ Android 构建签名接入待完成：
   （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）及
   RimeFlow 专用 EdDSA 公钥，启用应用内更新和 `SUEnableInstallerLauncherService`
 - 本地化：`RimeFlow`、`流韵输入法`、`流韻輸入法` 及对应简繁输入源名称
+- 图标：应用使用 `RimeFlow.icon` 编译生成的 `RimeFlow.icns`，输入菜单使用
+  `rimeflow.pdf`；默认上游构建仍使用 `Rime.icon`/`Rime.icns` 与 `rime.pdf`
 - PKG 安装脚本：打包时写入 `app_name="RimeFlow"`，不会回退到或终止 `Squirrel.app`
 
-当前仍保留上游图标 `Rime.icns` 和上游 README/LICENSE 资源作为开发占位，正式发布前需完成
-RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。系统目录安装已完成，但输入源启用
-仍需注销/重新登录后验证；从 `~/Library/Rime` 到 `~/Library/RimeFlow` 的可选配置迁移工具
-尚未实现。
+上游 README/LICENSE 等归属资源继续保留，同时保留许可证和归属信息。系统目录安装已完成，
+但输入源启用仍需注销/重新登录后验证；从 `~/Library/Rime` 到 `~/Library/RimeFlow` 的可选
+配置迁移工具尚未实现。
 
 ### 3.4 更新渠道
 
@@ -277,7 +278,10 @@ RimeFlow 品牌图标与资源替换，同时保留许可证和归属信息。�
   - `clients/windows/include/winsparkle.h` 与 `winsparkle-version.h` 已同步至 `v0.9.2`（与 CI
     实际编译的 WinSparkle 版本一致），支持 `win_sparkle_set_eddsa_public_key`。
   - 通过 `WeaselServer/Directory.Build.props` 在 `RIMEFLOW_BUILD=1` 时启用 `RIMEFLOW_BUILD`
-    宏；默认上游构建保持原行为，便于继续合并 `rime/weasel` 更新。
+    宏；`WeaselTSF`、`WeaselDeployer` 与 `WeaselSetup` 同步将该宏传给资源编译，默认上游
+    构建保持原行为，便于继续合并 `rime/weasel` 更新。
+  - `RIMEFLOW_BUILD=1` 时各模块资源与 NSIS 安装器改用 `resource/rimeflow/*.ico`，
+    默认上游构建继续使用原 `resource/*.ico` 与 `WeaselSetup.ico`。
   - `RimeFlowUpdate.h` 在启动和 `/update` 手动检查前都会统一设置注册表路径、语言、4 段数字
     `FILE_VERSION`、自有 HTTPS 更新源
     `https://github.com/tianwening/rimeflow/releases/latest/download/windows-appcast.xml`（与

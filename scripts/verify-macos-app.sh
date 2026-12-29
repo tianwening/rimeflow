@@ -59,6 +59,23 @@ if [[ "${bundle_id}" == "io.github.tianwening.inputmethod.RimeFlow" ]]; then
     echo "error: RimeFlow SUPublicEDKey is missing or unresolved" >&2
     exit 1
   fi
+  icon_name="$(plutil -extract CFBundleIconName raw -o - "${plist}" 2>/dev/null || true)"
+  if [[ "${icon_name}" != "RimeFlow" ]]; then
+    echo "error: RimeFlow icon name mismatch: got ${icon_name}, expected RimeFlow" >&2
+    exit 1
+  fi
+  if [[ ! -s "${app}/Contents/Resources/RimeFlow.icns" ]]; then
+    echo "error: missing RimeFlow app icon" >&2
+    exit 1
+  fi
+  if [[ ! -s "${app}/Contents/Resources/rimeflow.pdf" ]]; then
+    echo "error: missing RimeFlow input-menu icon" >&2
+    exit 1
+  fi
+  if [[ -e "${app}/Contents/Resources/Rime.icns" || -e "${app}/Contents/Resources/rime.pdf" ]]; then
+    echo "error: RimeFlow bundle contains upstream Rime icons" >&2
+    exit 1
+  fi
 fi
 
 executable_name="$(plutil -extract CFBundleExecutable raw -o - "${plist}")"
