@@ -177,7 +177,7 @@ export RIMEFLOW_BUILD=1
 不携带上游 Sparkle Feed/公钥，而是使用 RimeFlow 自己的 `SUFeedURL`
 （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）和专用
 EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；应用图标与菜单栏图标使用
-自有的 `RimeFlow.icon`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留上游
+自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留上游
 `Rime.icon`/`rime.pdf`。
 
 固定自签名构建：

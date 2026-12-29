@@ -208,8 +208,9 @@ Android 构建签名接入待完成：
   （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）及
   RimeFlow 专用 EdDSA 公钥，启用应用内更新和 `SUEnableInstallerLauncherService`
 - 本地化：`RimeFlow`、`流韵输入法`、`流韻輸入法` 及对应简繁输入源名称
-- 图标：应用使用 `RimeFlow.icon` 编译生成的 `RimeFlow.icns`，输入菜单使用
-  `rimeflow.pdf`；默认上游构建仍使用 `Rime.icon`/`Rime.icns` 与 `rime.pdf`
+- 图标：应用使用 `resources/RimeFlow.icns`（由 `docs/assets/branding/` 定稿导出），输入
+  菜单使用 `rimeflow.pdf`；`RimeFlow.icon` 保留为 Icon Composer 源文件。默认上游构建仍
+  使用 `Rime.icon`/`Rime.icns` 与 `rime.pdf`
 - PKG 安装脚本：打包时写入 `app_name="RimeFlow"`，不会回退到或终止 `Squirrel.app`
 
 上游 README/LICENSE 等归属资源继续保留，同时保留许可证和归属信息。系统目录安装已完成，
