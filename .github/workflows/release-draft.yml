@@ -19,6 +19,21 @@ jobs:
       - name: Verify repository pins
         run: node scripts/verify-pins.mjs
 
+      - name: Verify release tag matches macOS version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Tag must use the vX.Y.Z form."
+            exit 1
+          }
+          macos_version="$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION = \([^;]*\);/\1/p' clients/macos/Squirrel.xcodeproj/project.pbxproj | sort -u)"
+          if [[ "${macos_version}" != "${TAG#v}" ]]; then
+            echo "::error::Tag ${TAG} does not match macOS CURRENT_PROJECT_VERSION=${macos_version}."
+            exit 1
+          fi
+
   weasel:
     uses: ./.github/workflows/client-weasel.yml
     with:
@@ -73,7 +88,7 @@ jobs:
             此版本由 Phase 0 骨架工作流生成，用于开发验证。
 
             - macOS 应用使用项目固定自签名证书（RimeFlow Stable Signing）签名；未使用 Apple Developer ID，也未公证，Gatekeeper 仍会提示。
-            - macOS 资产包含 `RimeFlow-*.pkg`、`.pkg.sha256` 与 Sparkle `appcast.xml`；草稿/预发布不会出现在 `releases/latest`，发布正式 Release 后生效。
+            - macOS 资产按架构拆分为 `RimeFlow-*-arm64.pkg` / `RimeFlow-*-x86_64.pkg`、各自 `.pkg.sha256` 与 Sparkle `appcast-arm64.xml` / `appcast-x86_64.xml`；草稿/预发布不会出现在 `releases/latest`，发布正式 Release 后生效。
             - Windows 安装包使用 `RimeFlow Stable Signing` 固定自签名证书，签名身份跨构建稳定；未使用商业证书，SmartScreen 仍可能提示。
             - Windows 资产包含 `weasel-*-installer.exe`、`.exe.sha256` 与 WinSparkle EdDSA 签名的 `windows-appcast.xml`（使用独立 Windows 更新密钥）；草稿/预发布不会出现在 `releases/latest`，发布正式 Release 后生效。
             - Android 仍为 Debug 调试验证产物，尚未接入 RimeFlow Release Keystore。

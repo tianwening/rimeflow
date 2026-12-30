@@ -1,0 +1,170 @@
+name: Publish stable release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft tag to publish, for example v1.2.0
+        required: true
+        type: string
+      confirmation:
+        description: Type PUBLISH to confirm promotion to a stable GitHub Release
+        required: true
+        type: string
+      release_notes:
+        description: Optional Markdown release notes; leave blank to use the standard notes
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require explicit confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [[ "${CONFIRMATION}" != "PUBLISH" ]]; then
+            echo "::error::Set confirmation to PUBLISH to promote this draft release."
+            exit 1
+          fi
+
+      - name: Check out tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          submodules: recursive
+
+      - name: Validate release tag and version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Tag must use the vX.Y.Z form."
+            exit 1
+          }
+          macos_version="$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION = \([^;]*\);/\1/p' clients/macos/Squirrel.xcodeproj/project.pbxproj | sort -u)"
+          if [[ "${macos_version}" != "${TAG#v}" ]]; then
+            echo "::error::Tag ${TAG} does not match macOS CURRENT_PROJECT_VERSION=${macos_version}."
+            exit 1
+          fi
+
+      - name: Download draft release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          release_json="$(gh release view "${TAG}" --json isDraft,isPrerelease,assets)"
+          if [[ "$(jq -r '.isDraft' <<<"${release_json}")" != "true" ]]; then
+            echo "::error::${TAG} is not an unpublished draft release."
+            exit 1
+          fi
+          assets_dir="${RUNNER_TEMP}/rimeflow-release-assets"
+          mkdir -p "${assets_dir}"
+          gh release download "${TAG}" --dir "${assets_dir}"
+          echo "RIMEFLOW_RELEASE_ASSETS=${assets_dir}" >> "${GITHUB_ENV}"
+
+      - name: Verify macOS update packages and appcasts
+        env:
+          TAG: ${{ inputs.tag }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          for arch in arm64 x86_64; do
+            pkg="${RIMEFLOW_RELEASE_ASSETS}/RimeFlow-${version}-${arch}.pkg"
+            sha="${pkg}.sha256"
+            appcast="${RIMEFLOW_RELEASE_ASSETS}/appcast-${arch}.xml"
+            for file in "${pkg}" "${sha}" "${appcast}"; do
+              test -s "${file}" || {
+                echo "::error::Missing release asset: ${file}"
+                exit 1
+              }
+            done
+            node scripts/signing/verify-sparkle-appcast.mjs \
+              --appcast "${appcast}" \
+              --package "${pkg}" \
+              --sha256-file "${sha}" \
+              --info-plist clients/macos/resources/Info-RimeFlow.plist \
+              --expected-version "${version}" \
+              --expected-arch "${arch}" \
+              --repository "${REPOSITORY}" \
+              --tag "${TAG}"
+          done
+
+      - name: Verify Windows update package and appcast
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          installers=("${RIMEFLOW_RELEASE_ASSETS}"/weasel*-installer.exe)
+          if [[ ${#installers[@]} -ne 1 ]]; then
+            echo "::error::Expected exactly one Windows installer asset."
+            exit 1
+          fi
+          installer="${installers[0]}"
+          checksum="${installer}.sha256"
+          appcast="${RIMEFLOW_RELEASE_ASSETS}/windows-appcast.xml"
+          test -s "${checksum}" && test -s "${appcast}" || {
+            echo "::error::Windows update metadata is incomplete."
+            exit 1
+          }
+          expected_sha="$(awk 'NR == 1 { print tolower($1) }' "${checksum}")"
+          actual_sha="$(sha256sum "${installer}" | awk '{ print tolower($1) }')"
+          [[ "${expected_sha}" =~ ^[0-9a-f]{64}$ && "${expected_sha}" == "${actual_sha}" ]] || {
+            echo "::error::Windows installer SHA-256 mismatch."
+            exit 1
+          }
+          grep -Fq "releases/download/${TAG}/$(basename "${installer}")" "${appcast}" || {
+            echo "::error::Windows appcast does not target the ${TAG} installer."
+            exit 1
+          }
+          win_pubkey="$(sed -n 's/.*kEdDsaPublicKey = "\([^"]*\)".*/\1/p' clients/windows/WeaselServer/RimeFlowUpdate.h)"
+          test -n "${win_pubkey}" || {
+            echo "::error::Windows WinSparkle public key is missing."
+            exit 1
+          }
+          node scripts/signing/sign-winsparkle-update.mjs \
+            --verify --pubkey "${win_pubkey}" \
+            --file "${installer}" \
+            --appcast "${appcast}"
+
+      - name: Promote draft to stable latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          notes="${RUNNER_TEMP}/rimeflow-release-notes.md"
+          if [[ -n "${CUSTOM_NOTES}" ]]; then
+            printf '%s\n' "${CUSTOM_NOTES}" > "${notes}"
+          else
+            cat > "${notes}" <<EOF
+          ## RimeFlow ${version}
+
+          - macOS 提供 arm64 与 x86_64 两个纯单架构安装包，应用内更新通过本 Release 的 Sparkle Appcast 获取对应架构版本。
+          - macOS 应用使用项目固定自签名证书，未使用 Apple Developer ID 或公证；首次开放仍可能需要用户明确允许。
+          - 命令行更新可使用 \`scripts/install-macos.sh\`，自动下载当前机器对应的架构并校验 SHA-256。
+          - 升级会保留 \`~/Library/RimeFlow\` 下的用户配置、同步状态和词库数据。
+          EOF
+          fi
+          gh release edit "${TAG}" \
+            --draft=false \
+            --prerelease=false \
+            --latest \
+            --title "RimeFlow ${TAG}" \
+            --notes-file "${notes}"
