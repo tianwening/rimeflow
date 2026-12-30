@@ -155,6 +155,15 @@ function Get-SigningTargets {
           $targets += $path
         }
       }
+      $win32SyncCore = Join-Path $win32Root "rimeflow_sync_core.dll"
+      if (Test-Path -LiteralPath $win32SyncCore -PathType Leaf) {
+        $targets += $win32SyncCore
+      }
+    }
+
+    $syncCore = Join-Path $Root "rimeflow_sync_core.dll"
+    if (Test-Path -LiteralPath $syncCore -PathType Leaf) {
+      $targets += $syncCore
     }
   }
 

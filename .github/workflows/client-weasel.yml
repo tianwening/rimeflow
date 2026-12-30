@@ -140,6 +140,11 @@ jobs:
         shell: pwsh
         run: .\build.bat arm64
 
+      - name: Build RimeFlow Windows sync core
+        if: inputs.rimeflow_build
+        shell: pwsh
+        run: '& "$env:GITHUB_WORKSPACE\scripts\build-windows-sync-core.ps1"'
+
       - name: Detect Windows signing secrets
         id: signing
         working-directory: .
