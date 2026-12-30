@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="228.82 220 566.37 608" role="img" aria-label="RimeFlow 流韵单色字形（「文」）">
   <title>RimeFlow 单色字形 · 「文」</title>
-  <g fill="#111113">
+  <g fill="#111113" stroke="#111113" stroke-width="26" stroke-linejoin="round" stroke-linecap="round">
     <path d="M 512 236 C 476 236 450 268 450 298 C 450 332 482 386 512 402 C 542 386 574 332 574 298 C 574 268 548 236 512 236 Z"/>
     <path d="M 512 452 C 614 452 704 410 770 332 C 788 374 780 412 742 446 C 694 476 606 500 536 526 C 598 610 686 726 770 812 C 666 732 562 654 512 618 C 462 654 358 732 254 812 C 338 726 426 610 488 526 C 418 500 330 476 282 446 C 244 412 236 374 254 332 C 320 410 410 452 512 452 Z"/>
   </g>

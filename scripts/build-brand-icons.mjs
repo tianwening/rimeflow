@@ -37,6 +37,12 @@ const BODY_PATH =
 
 const GLYPH_PATHS = [HEAD_PATH, BODY_PATH];
 
+// The master outline is drawn with a rounded stroke so the glyph keeps the
+// brush weight of the approved artwork. Without it the tapered strokes fade
+// out at menu-bar sizes (22-30 px).
+const GLYPH_STROKE = 26;
+const GLYPH_STROKE_ATTRIBUTES = `stroke-width="${GLYPH_STROKE}" stroke-linejoin="round" stroke-linecap="round"`;
+
 // A1 family spec, unchanged from the 2026-12-29 master.
 const TILE = { x: 100, y: 100, size: 824, radius: 186 };
 const LIGHT = {
@@ -142,7 +148,7 @@ function tileSvg(theme, { label, includeTile = true }) {
     `      <stop offset="0" stop-color="${theme.tile[0]}"/>`,
     `      <stop offset="1" stop-color="${theme.tile[1]}"/>`,
     "    </linearGradient>",
-    '    <linearGradient id="ink" x1="512" y1="232" x2="512" y2="786" gradientUnits="userSpaceOnUse">',
+    '    <linearGradient id="ink" x1="512" y1="220" x2="512" y2="830" gradientUnits="userSpaceOnUse">',
     `      <stop offset="0" stop-color="${theme.ink[0]}"/>`,
     `      <stop offset="1" stop-color="${theme.ink[1]}"/>`,
     "    </linearGradient>",
@@ -177,7 +183,11 @@ function tileSvg(theme, { label, includeTile = true }) {
       );
     }
   }
-  body.push('  <g fill="url(#ink)">', glyphMarkup(), "  </g>");
+  body.push(
+    `  <g fill="url(#ink)" stroke="url(#ink)" ${GLYPH_STROKE_ATTRIBUTES} transform="translate(0,-12)">`,
+    glyphMarkup(),
+    "  </g>",
+  );
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="${label}">
@@ -198,7 +208,7 @@ function monoSvg() {
     box.minX - pad,
   )} ${round(box.minY - pad)} ${round(box.width + pad * 2)} ${round(box.height + pad * 2)}" role="img" aria-label="RimeFlow 流韵单色字形（「文」）">
   <title>RimeFlow 单色字形 · 「文」</title>
-  <g fill="#111113">
+  <g fill="#111113" stroke="#111113" ${GLYPH_STROKE_ATTRIBUTES}>
 ${glyphMarkup()}
   </g>
 </svg>
@@ -211,7 +221,7 @@ function monoCanvasSvg() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="RimeFlow 流韵单色字形（「文」）">
   <title>RimeFlow 单色字形 · 「文」</title>
-  <g fill="#111113">
+  <g fill="#111113" stroke="#111113" ${GLYPH_STROKE_ATTRIBUTES} transform="translate(0,-12)">
 ${glyphMarkup()}
   </g>
 </svg>
@@ -252,6 +262,7 @@ img{display:block;width:${size}px;height:${size}px}
       "--headless",
       "--disable-gpu",
       "--hide-scrollbars",
+      "--default-background-color=00000000",
       `--force-device-scale-factor=${deviceScaleFactor}`,
       `--screenshot=${outPath}`,
       `--window-size=${size * deviceScaleFactor},${size * deviceScaleFactor}`,
@@ -424,11 +435,16 @@ function buildAndroid(workDir) {
   // Adaptive icon foreground: the glyph alone, centred inside the 108dp
   // viewport and scaled to stay inside the 66dp guaranteed-visible zone.
   const box = glyphBBox();
-  const scale = 66 / Math.max(box.width, box.height);
+  const padded = {
+    width: box.width + GLYPH_STROKE,
+    height: box.height + GLYPH_STROKE,
+  };
+  const scale = 66 / Math.max(padded.width, padded.height);
   const centerX = (box.minX + box.maxX) / 2;
   const centerY = (box.minY + box.maxY) / 2;
   const translateX = 54 - centerX * scale;
   const translateY = 54 - centerY * scale;
+  const strokeWidth = Number((GLYPH_STROKE * scale).toFixed(3));
   const foreground = `<?xml version="1.0" encoding="utf-8"?>
 
 <!--
@@ -447,7 +463,7 @@ ${GLYPH_PATHS.map(
       scale,
       translateX,
       translateY,
-    })}" android:fillColor="#000000"/>`,
+    })}" android:fillColor="#000000" android:strokeColor="#000000" android:strokeWidth="${strokeWidth}" android:strokeLineJoin="round"/>`,
 ).join("\n")}
 </vector>
 `;
