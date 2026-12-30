@@ -18,12 +18,14 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 - 三端已统一锁定官方 librime `1.19.0`（commit `49c36d6d1b63...`），并在统一版本上完成
   Weasel、Squirrel、Trime 原版构建验证；Windows 11 实机另完成 Weasel 本地构建、固定签名、
   安装、真实 TSF 输入（`nihao`→`你好`）、卸载与官方 0.18.0 恢复；macOS 另完成固定签名
-  universal PKG 构建、arm64 启动、隔离目录 Rime 部署和官方 Squirrel 共存安装。
+  PKG 构建、arm64 启动、隔离目录 Rime 部署和官方 Squirrel 共存安装。2026-12-30 起
+  RimeFlow 发布包按 `arm64` / `x86_64` 拆分为纯单架构 PKG，不再分发 universal 主包。
 - macOS 已提供可选的 `RIMEFLOW_BUILD=1` 独立标识开发构建：`RimeFlow.app` 使用独立
   Bundle ID、输入源、`RimeFlow_Connection` 和 `~/Library/RimeFlow` 数据目录，并禁用上游
-  Sparkle 更新源；已完成固定签名 universal PKG、本地化、安装脚本、隔离 Rime 部署和
-  `/Library/Input Methods/RimeFlow.app` 系统安装。输入源列表需注销并重新登录后刷新，
-  启用 RimeFlow 输入源与真实输入仍待验收。
+  Sparkle 更新源；已完成固定签名 PKG、本地化、安装脚本、隔离 Rime 部署和
+  `/Library/Input Methods/RimeFlow.app` 系统安装。2026-12-30 已改为按 `arm64` 与
+  `x86_64` 分别打包，每个包内全部 Mach-O 均为目标架构。输入源列表需注销并重新登录后
+  刷新，启用 RimeFlow 输入源与真实输入仍待验收。
 - `rimeflow-protocol`、`rimeflow-sync-core` 与 Hono/SQLite 服务端已实现协议 v1：
   设备注册、一次性邀请配对、设备列表/撤销、端到端加密信封、离线队列、ACK 游标和
   WebSocket 实时转发。群主通过 `MemberCertificate`（Ed25519 签名）为成员设备签发并校验
@@ -46,14 +48,40 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   pending 拉取与 ACK，`NSPasteboard.changeCount` 低频轮询和加解密均在独立工作队列执行，
   不进入 IMK 输入线程；子菜单提供添加设备（二维码/配对链接与公钥核对）、设备列表与撤销、
   剪贴板历史、自动写入开关（默认关闭）和状态/重连入口。已使用 Xcode 27.3 通过
-  `RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64"` 干净 Release 构建、`make package` 与
-  `make archive` 固定签名打包（`RimeFlow Stable Signing`，非 ad-hoc）并通过
-  `verify-macos-app.sh`、内嵌 universal `librimeflow_sync_core.dylib` 与 `--help` 启动冒烟；
-  打包目标已修复为每次强制重签，`RIMEFLOW_BUILD=1` 缺少签名身份时会直接失败。当前新包
-  未安装到系统输入法目录，真实安装后的 IMK 输入/候选延迟回归与 Keychain 升级继承仍待验证。
-- Windows 侧已准备同步服务草稿文件（WinHTTP/WebSocket、DPAPI、剪贴板监听与托盘入口设想），
-  但尚未接入 `WeaselServer` 工程与托盘菜单、未编译验证；Windows 主机当前离线，P0-B 顺延到
-  下次开机后继续实施与联测。
+  `RIMEFLOW_BUILD=1` 的 `arm64`、`x86_64` 分架构 Release 构建、`make archive` 固定签名
+  打包（`RimeFlow Stable Signing`，非 ad-hoc）并通过 `verify-macos-app.sh`、逐 Mach-O
+  单架构检查、内嵌 `librimeflow_sync_core.dylib` 和 `--help` 启动冒烟；打包在签名前裁剪
+  预编译 universal 依赖，更新源分别为 `appcast-arm64.xml` / `appcast-x86_64.xml`。
+  打包目标已修复为每次强制重签，`RIMEFLOW_BUILD=1` 缺少签名身份时会直接失败。2026-12-30
+  已生成固定签名的 `RimeFlow-1.2.0-{arm64,x86_64}.pkg`、对应 `.sha256` 与通过 Ed25519
+  公钥核验的 `appcast-{arm64,x86_64}.xml`；版本变化会触发 librime 完整部署，避免沿用旧
+  皮肤缓存。当前系统目录仍运行 `1.1.2`，`1.2.0` 尚未安装；真实安装后的 IMK 输入/候选延迟
+  回归与 Keychain 升级继承仍待验证。
+- macOS 与 Windows 的 `RIMEFLOW_BUILD=1` 构建已接入本地「按应用输入规则」：进入已配置
+  应用时设置 RimeFlow 内部 `ascii_mode`，不持续锁定；同一应用内手动切换后记录为手动覆盖，
+  优先级为「手动覆盖 > 应用规则 > 全局默认」，未配置或删除规则的应用按「跟随当前 / 中文 /
+  英文」处理。规则只保存在本机，不参与同步；Android 不提供此功能。macOS 已提供输入菜单
+  入口和原生设置面板，Windows 已接入 WeaselDeployer 设置对话框与
+  `/apprules`、托盘入口和 `HKCU\Software\Rime\RimeFlow\AppInputRules`。macOS 已完成
+  `RIMEFLOW_BUILD=0/1` Debug 构建、规则优先级测试和真实设置窗口渲染检查；Windows 当前
+  主机离线，尚未完成 MSVC 编译与实机验证。
+- macOS 已内置 5 组浅色/深色成对皮肤：宣纸/墨夜、海盐/深海、青岚/松夜、霞光/暮紫、
+  原生蓝/暗夜蓝。输入法菜单提供「外观与皮肤」子菜单，可快速切换跟随系统/浅色/深色、
+  皮肤和横竖排；「管理皮肤…」窗口支持预览、复制、编辑、删除用户主题并调整 3–9 个候选
+  （默认横向 7 个）。内置皮肤只读保存在应用包内，不可从界面修改或删除；用户主题只写入
+  `~/Library/RimeFlow/themes/*.yaml`。当前皮肤与排版写入 `squirrel.custom.yaml`，候选
+  数量写入 `default.custom.yaml`，外观模式写入 `rimeflow.yaml`，手动编辑 YAML 与编辑器
+  使用同一来源。内置皮肤的 scheme ID 为保留命名，用户配置中对这些 ID 的覆盖会在写回
+  或重新部署时清理，需要自定义时应先复制为“我的主题”。配置更新只触碰 RimeFlow 管理的
+  键并原子替换，保留用户其他字段和注释；损坏的用户配置不会改写内置
+  `squirrel.yaml`/`default.yaml`。隔离存储、嵌套配置保留和 librime 会话探针已通过，
+  系统安装后的真实菜单/面板/候选窗验证仍待执行。
+- Windows 侧同步服务（WinHTTP/WebSocket、DPAPI、`AddClipboardFormatListener` 剪贴板监听、
+  自动写入系统剪贴板）已接入 `WeaselServer` 工程与生命周期，托盘新增「RimeFlow 同步」
+  子菜单（状态、剪贴板同步/自动写入开关、立即重连）与「按应用输入规则…」入口，
+  `WeaselDeployer` 新增 `/apprules`；x64/Win32 `rimeflow_sync_core.dll` 由
+  `scripts/build-windows-sync-core.ps1` 构建并随 RimeFlow 安装包分发，签名脚本纳入该 DLL。
+  Windows 主机当前离线，**尚未经过 MSVC 编译、安装包构建与实机联测**。
 - `scripts/pair-desktop.py` 可为桌面端配对生成二维码/配对链接（依赖 `qrcode` 等，见
   `scripts/pair-desktop-requirements.txt`）。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
@@ -64,11 +92,18 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   TSF 输入、卸载和恢复，signed CI `52324039182` 已通过且其签名安装包在 Windows 11 实机
   完成安装/TSF/卸载/官方恢复复验。macOS/Windows 生产证书均已配置 GitHub Secrets；
   Android Release 签名接入待完成。
+- Sparkle 更新采用独立签名源：`release-draft.yml` 在 `v*` 标签上构建草稿，发布前必须由
+  `publish-release.yml` 重新校验分架构包、SHA-256 与 EdDSA Appcast，再提升为正式
+  `latest` Release。仓库当前尚未发布正式稳定 Release，因此已安装客户端在发布前检查更新
+  仍会得到更新源不可用。
 - 同步采用本地优先、自托管盲中继设计：跨互联网实时同步可使用用户自己的 VPS、NAS 或家庭
   服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
 - Phase 1/2 的配对、加密、WebSocket 同步、剪贴板历史、防回环与撤销主链路已在核心、服务端
-  与 Android 自动化测试中覆盖；三端跨设备实机联调、Windows 客户端接入、Phase 3 词库同步
-  （含 `librime 1.19.0 .userdb.txt` 快照交叉合并）仍待完成。
+  与 Android 自动化测试中覆盖；macOS/Android 同步核心和持久化发件箱已完成隔离联调，
+  三端跨设备实机联调与 Windows 客户端实机联调仍待完成（Windows 客户端代码已接线，未编译）。
+  `librime 1.19.0` `.userdb.txt` 快照
+  合并已在同机双 `installation_id` 合成词库上通过基础验证
+  （`scripts/verify-rime-dict-sync.sh`），真实跨平台词库同步仍待 Phase 3。
 - Windows/Android 构建物仍用于验证上游原版构建；macOS 独立标识包已安装但还需重新登录后
   验证输入源启用与升级，Windows 独立标识共存/SmartScreen 与重启持久化仍待验证
   （Windows 主机 2026-12-28 夜间关机，待下次开机补验）。任何 Phase 0 构建物都不得作为
@@ -76,6 +111,26 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
 
 详细状态与验证证据见 [开发任务清单](docs/roadmap.md)、[测试说明](docs/testing.md) 和
 [技术验证结果](docs/phase-0-report.md)。
+
+### 外观与皮肤
+
+- 内置主题位于应用包内，始终只读；点击“复制为新主题”会复制到
+  `~/Library/RimeFlow/themes/`，不会修改内置定义。
+- 用户主题文件使用标准 Squirrel 配色键，分成 `light:` 与 `dark:` 两段；可在应用中编辑
+  常用字段，也可直接用文本编辑器修改该文件。窗口刷新或重新部署后两边显示一致。
+- 当前选择、横竖排和用户主题 include 写入 `~/Library/RimeFlow/squirrel.custom.yaml`；
+  候选数量写入 `default.custom.yaml`；“恢复默认”只重置这些外观设置，不删除用户主题。
+- 内置皮肤使用保留的 `preset_color_schemes/rimeflow_*` ID；`squirrel.custom.yaml` 中对
+  这些内置 ID 的覆盖或失效的用户主题 include 会在写回/重新部署时清理，不会改动其他手动
+  配置、嵌套映射或注释。自定义配色请复制到 `~/Library/RimeFlow/themes/`。
+- RimeFlow 皮肤配置独立在 `clients/macos/data/squirrel-rimeflow.yaml`，只在 RimeFlow
+  构建时写入应用包；`RIMEFLOW_BUILD=0` 的上游兼容构建继续使用原始
+  `clients/macos/data/squirrel.yaml`。
+- `clients/macos/scripts/verify-theme-store.sh` 运行隔离测试，覆盖内置只读、路径/符号链接
+  隔离、保留 scheme 覆盖清理、损坏 YAML 保留、未知字段与注释保留，以及内置
+  `squirrel.yaml` 哈希不变。
+- `clients/macos/scripts/verify-theme-rime.sh` 使用已构建应用内的 librime 1.19.0 验证
+  默认 7 候选、用户主题 `__include` 与 9 候选，以及损坏用户配置回退到内置主题。
 
 ### 仓库规划
 
@@ -130,6 +185,7 @@ docker compose up --build
 - [仓库管理](docs/repository-management.md)
 - [上游同步](docs/upstream-sync.md)
 - [Android 底座选型](docs/android-selection.md)
+- [Android 大屏兼容设计](docs/android-large-screen.md)
 - [同步协议](docs/sync-protocol.md)
 - [安全设计](docs/security-design.md)
 - [剪贴板同步](docs/clipboard-sync.md)
@@ -174,13 +230,15 @@ foundation validation is complete).
   upstream client builds pass in CI on that unified version. Windows 11 also completed a
   local Weasel build, fixed signing, installation, live TSF input (`nihao` → `你好`),
   uninstall, and restoration of official 0.18.0. macOS also passes a local Xcode 27.3
-  fixed-signed universal PKG build, arm64 smoke run, and isolated Rime deployment.
+  fixed-signed PKG build, arm64 smoke run, and isolated Rime deployment. As of 2026-12-30,
+  RimeFlow packages are split into pure single-architecture `arm64` and `x86_64` PKGs.
 - macOS also has an optional `RIMEFLOW_BUILD=1` isolated development build (`RimeFlow.app`)
   with its own Bundle ID, input sources, connection name, and `~/Library/RimeFlow` data
-  directory. Its fixed-signed universal PKG, localization, install script, isolated Rime
-  deployment, and `/Library/Input Methods/RimeFlow.app` installation were verified while
-  retaining the official Squirrel app. Input-source activation waits for the user to
-  log out and back in.
+  directory. Its fixed-signed PKG, localization, install script, isolated Rime deployment,
+  and `/Library/Input Methods/RimeFlow.app` installation were verified while retaining the
+  official Squirrel app. The current RimeFlow packages are built separately for `arm64` and
+  `x86_64`, with every embedded Mach-O thinned to the target architecture and matching
+  `appcast-<arch>.xml` feeds. Input-source activation waits for the user to log out and back in.
 - `rimeflow-protocol`, `rimeflow-sync-core`, and the Hono/SQLite server implement protocol
   v1: device registration, one-time invite pairing, device listing/revocation, E2E
   encrypted envelopes, offline queues, ACK cursors, and WebSocket relay. The group owner
@@ -206,16 +264,45 @@ foundation validation is complete).
   pending fetch and ACK, and `NSPasteboard.changeCount` polling/decryption on a dedicated
   worker queue off the IMK input thread. The submenu covers pairing (QR/link with public-key
   approval), device list/revocation, clipboard history, default-off auto-write, and
-  status/reconnect. A clean Xcode 27.3 `RIMEFLOW_BUILD=1 ARCHS="arm64 x86_64"` Release build
-  and fixed-signed `make package`/`make archive` pass with `RimeFlow Stable Signing`
-  (non-ad-hoc); `verify-macos-app.sh`, the embedded universal `librimeflow_sync_core.dylib`,
-  and a `--help` launch smoke test pass. Packaging now forces re-signing on every run and
-  fails fast when a `RIMEFLOW_BUILD=1` package has no signing identity. The new package was
-  not installed into the system input-method directory; installed-app IMK
-  input/candidate latency regression and Keychain upgrade inheritance remain unverified.
-- Windows contains draft sync service files (WinHTTP/WebSocket, DPAPI, clipboard listener,
-  tray integration design) that are not yet wired into `WeaselServer`, compiled, or tested;
-  the Windows host is offline and P0-B resumes on next boot.
+  status/reconnect. Clean Xcode 27.3 `RIMEFLOW_BUILD=1` Release builds for `arm64` and
+  `x86_64` and fixed-signed `make archive` pass with `RimeFlow Stable Signing` (non-ad-hoc);
+  `verify-macos-app.sh` enforces pure single-architecture Mach-O contents, and a `--help`
+  launch smoke test passes. Packaging now forces re-signing on every run, thins embedded
+  universal dependencies before signing, and fails fast when a `RIMEFLOW_BUILD=1` package has
+  no signing identity. The new packages were not installed into the system input-method
+  directory; installed-app IMK input/candidate latency regression and Keychain upgrade
+  inheritance remain unverified.
+- macOS and Windows `RIMEFLOW_BUILD=1` builds now include local per-app input rules that set
+  RimeFlow's internal `ascii_mode` on app entry without continuously locking it. A manual
+  switch inside an app is stored as an override, with precedence
+  `manual override > app rule > global default`; unconfigured or cleared apps follow the
+  current mode or a fixed Chinese/English default. Rules stay local and are not synced;
+  Android intentionally does not implement this feature. macOS exposes the rules from the
+  input menu with a native panel, while Windows exposes them in WeaselDeployer and stores
+  them under `HKCU\Software\Rime\RimeFlow\AppInputRules`, with `/apprules` and a tray entry
+  wired in as well. macOS Debug builds for `RIMEFLOW_BUILD=0/1`, store-precedence tests,
+  and real settings-window rendering pass; Windows is implemented but not yet MSVC-compiled
+  or live-tested because the Windows host is offline.
+- macOS bundles five paired light/dark skins — Paper/Ink, Sea/Deep Sea, Jade/Pine Night,
+  Dawn/Dusk, and Native Blue/Night Blue. The input menu now has an Appearance & Skins
+  submenu for quick switching of system/light/dark mode, skin, and layout; the Manage Skins
+  window previews themes, duplicates/edits/deletes user themes, and sets 3–9 candidates
+  (horizontal with seven by default). Built-in skins stay read-only in the app bundle;
+  user themes are stored only in `~/Library/RimeFlow/themes/*.yaml`. Selection and layout
+  live in `squirrel.custom.yaml`, candidate count in `default.custom.yaml`, and appearance
+  mode in `rimeflow.yaml`, so manual YAML edits and the UI share one source of truth.
+  Updates are atomic, touch only RimeFlow-managed keys, and preserve unknown fields and
+  comments; malformed user YAML cannot modify the bundled `squirrel.yaml` or `default.yaml`.
+  Isolated store tests, nested-config preservation, and librime session probes pass; live
+  menu/panel/candidate-window validation after system installation remains pending.
+- Windows now wires its sync service (WinHTTP/WebSocket, DPAPI state,
+  `AddClipboardFormatListener` clipboard listening, auto-write to the system clipboard) into
+  the `WeaselServer` project and lifecycle. The tray has a RimeFlow Sync submenu (status,
+  clipboard-sync/auto-write toggles, reconnect) and an Application rules entry, and
+  `WeaselDeployer` accepts `/apprules`. `scripts/build-windows-sync-core.ps1` builds the
+  x64/Win32 `rimeflow_sync_core.dll` used by `client-weasel.yml` when `RIMEFLOW_BUILD=1`,
+  and the installer ships and signs it. The Windows host is offline, so this is still not
+  MSVC-compiled, packaged, or live-tested.
 - Docker Compose, repository scripts, and GitHub Actions workflows are present.
 - Stable self-signed identity tools exist for macOS, Windows, and Android. macOS uses a
   SayMint-style fixed certificate, passes signed Squirrel CI (`52251136673`), and has

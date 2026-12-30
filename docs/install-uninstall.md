@@ -22,15 +22,19 @@
 ```sh
 sh scripts/install-macos.sh
 sh scripts/install-macos.sh --tag v1.1.2
-sh scripts/install-macos.sh --pkg path/to/RimeFlow-1.1.2.pkg
-sh scripts/install-macos.sh --pkg path/to/RimeFlow-1.1.2.pkg --dry-run
+sh scripts/install-macos.sh --tag v1.1.2 --arch arm64
+sh scripts/install-macos.sh --pkg path/to/RimeFlow-1.1.2-arm64.pkg
+sh scripts/install-macos.sh --pkg path/to/RimeFlow-1.1.2-x86_64.pkg --dry-run
 ```
 
-- 不带参数时从 `tianwening/rimeflow` 最新稳定 Release 下载 `RimeFlow-<版本>.pkg` 和
-  `.sha256`；`--tag` 指定版本；`--pkg` 使用本地包（若同目录有 `.sha256` 则校验）。
+- 不带参数时从 `tianwening/rimeflow` 最新稳定 Release 下载与本机原生架构匹配的
+  `RimeFlow-<版本>-arm64.pkg` 或 `RimeFlow-<版本>-x86_64.pkg` 及其 `.sha256`；自动检测
+  会识别 Apple Silicon 上的 Rosetta 终端，也可用 `--arch` 显式指定。
+- `--tag` 指定版本；`--pkg` 使用本地包（若同目录有 `.sha256` 则校验）。
 - 校验 SHA-256 后由 `installer` 安装到 `/Library/Input Methods/RimeFlow.app`；安装后
-  复核 `CFBundleIdentifier`、`codesign --verify --deep --strict` 与固定证书 leaf 的
-  designated requirement。
+  复核 `CFBundleIdentifier`、`codesign --verify --deep --strict`、固定证书 leaf 的
+  designated requirement 与安装后的实际目标架构。安装包的 `postinstall` 也会在架构不匹配
+  时明确失败。
 - `PackageInfo` 已移除 `postinstall-action="logout"`，安装不会强制注销。
 - `postinstall` 先退出正在运行的 RimeFlow，再重试注册和启用输入源；完整升级
   （原先已启用）不会抢占当前输入法，全新安装（原先未启用）才会选中 RimeFlow。
@@ -109,12 +113,21 @@ sudo sh scripts/uninstall-macos.sh --yes
   重装 → 交互会话真实输入 `nihao` →「你好」的完整回归。安装后的 `uninstall.exe` 也由
   同一固定证书签名。重启后 TSF 持久化、待重启文件重命名清理、带 MOTW 的 SmartScreen
   交互点击、独立 RimeFlow CLSID 共存尚未验证。
-- **macOS**：新固定签名 universal PKG（SHA-256 `4b883e1f…`）已构建并完成静态/签名/
-  展开脚本检查；`uninstall-macos.sh --dry-run` 与 `install-macos.sh --pkg ... --dry-run`
-  均通过。真实卸载 → 重装 → 输入回归**本轮未执行**：需要在内建屏上输入管理员密码的
-  授权流程因用户临时离开而取消，现场未作任何改动（应用、回执、TIS、进程与用户数据
-  哈希均保持基线）。下次用户在 Mac 旁时执行
+- **macOS**：2026-12-30 已构建固定签名的纯单架构 `RimeFlow-1.1.2-arm64.pkg`（68,706,289
+  bytes，SHA-256 `fc539415…`）和 `RimeFlow-1.1.2-x86_64.pkg`（69,014,693 bytes，
+  SHA-256 `b7b5ec8f…`），均通过逐 Mach-O 架构检查、严格 codesign、解包载荷验证和
+  `install-macos.sh --pkg ... --dry-run`；`uninstall-macos.sh --dry-run` 通过。真实卸载 →
+  重装 → 输入回归**仍未执行**：需要在内建屏上输入管理员密码的授权流程因用户临时离开而
+  取消，现场未作任何改动。下次用户在 Mac 旁时执行
   `sudo sh scripts/uninstall-macos.sh --yes` 后再执行
-  `sudo sh scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.1.2.pkg`，
+  `sudo sh scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.2.0-arm64.pkg`，
   并完成 TextEdit 输入与官方 Squirrel 对照。Gatekeeper 图形提示、升级后
-  TCC/Keychain 继承尚未验证。
+  TCC/Keychain 继承和 x86_64 实际运行态尚未验证。
+- **macOS 1.2.0 候选包（2026-12-30）**：已生成 `RimeFlow-1.2.0-arm64.pkg`（68,826,637
+  bytes，SHA-256 `fb4527fd…`）和 `RimeFlow-1.2.0-x86_64.pkg`（69,141,884 bytes，
+  SHA-256 `5ea15687…`），包内默认皮肤为横向 7 候选的 `rimeflow_ink_light/dark`。系统
+  安装目录当前仍是 `1.1.2`，因此候选窗口仍显示旧皮肤；在有管理员权限时执行：
+  `bash scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.2.0-arm64.pkg --dry-run`
+  核验后，再执行
+  `sudo bash scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.2.0-arm64.pkg`。
+  安装后会终止旧进程并在下次输入时拉起 `1.2.0`；首次维护会因版本变化完整重部署配置。

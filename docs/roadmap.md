@@ -111,6 +111,7 @@
 ## Phase 4：产品体验及发布
 
 - Android 九宫格键盘、全键盘切换和候选交互优化。
+- Android 大屏兼容（**必做**）：兼容平板、电视端等大屏设备，提供与手机端不同的独立布局与交互适配；详见[Android 大屏兼容设计](android-large-screen.md)。
 - 三端品牌、Logo、图标、独立标识、配置目录和共存安装。
 - 原生设置、历史面板、主题/无障碍/国际化统一体验。
 - 性能优化、安装包体积、电量、安全审计和跨平台集成测试。
@@ -121,20 +122,25 @@
 
 - iOS 客户端。
 - AI 语音输入、本地/云端识别、润色、翻译、纠错和智能短语；分层与在线优先/可选离线边界见[语音输入方案](voice-input-plan.md)。
+- Android 手写识别（To Do）：支持在键盘内手写识别文字。
+- Android 翻译功能（To Do）：例如输入或说中文，直接转换为英文。
+- Android 键盘内 AI 提问（To Do）：接入 AI 能力，允许用户手动填写模型 API Key 并在键盘内直接提问。
 - 图片、文件、富文本和结构化剪贴板。
 - 主题皮肤、自动更新、局域网发现/直连、WebDAV 后端和自定义 AI 模型。
 
 这些能力不得提前引入到 Phase 0/1 的复杂架构中。
 
-## 最新进度（2026-12-29 夜）
+## 最新进度（2026-12-29 至 2026-12-30）
 
 - Phase 0：已完成初始化、仓库/子模块、上游原版构建与签名/FFI 验证（见 `phase-0-report.md`）。
 - 主干基线 `f23f20f`：已完成群主 `MemberCertificate` 签发/校验、服务端 `owner_only` 权限与
   `member_cert` 持久化、Android ZXing 扫码配对、`scripts/pair-desktop.py`。
 - 同步核心与服务端（**已实现并经自动化测试**）：Rust `rimeflow-protocol` / `rimeflow-sync-core`
   已实现协议 v1 与 `SyncClient` 状态机 C ABI；`cargo fmt --check`、`cargo clippy -D warnings`、
-  `cargo test` 通过；服务端 `typecheck`、14 项测试与 `build` 通过，覆盖注册、配对、
-  `owner_only` / `member_cert`、消息去重/ACK、WebSocket 与撤销。
+  `cargo test` 通过；服务端 `typecheck`、15 项测试与 `build` 通过，覆盖注册、配对、
+  `owner_only` / `member_cert`、消息去重/ACK、WebSocket 离线分页补收与撤销。同步核心新增
+  持久化已处理消息 ID、远端写入时间、分页 pending 补收和最多 64 条密文发件箱，
+  已验证重启去重、延迟旧消息保留历史、离线复制后重连补发和自动写入开关。
 - Android（P1-A + P2-B，**部分已实测**）：
   - 已实现 Android Keystore 加密存储敏感同步状态（AES-GCM；API 21–22 使用 Keystore RSA
     包裹 AES 密钥的兼容路径），并从云备份/设备迁移规则中排除；
@@ -147,6 +153,10 @@
     'com.osfans.trime.rimeflow.RimeFlowStoreTest'`、`:app:assembleDebug
     -Pandroid.injected.build.abi=arm64-v8a`（注入 ABI 构建的 Debug APK 产物位于
     `clients/android/app/build/intermediates/apk/debug/`，包内仅含 `arm64-v8a` JNI 库）。
+  - 2026-12-30 补录：重建 `arm64-v8a` `librimeflow_sync_core.so` 并接入持久化发件箱；
+    JNI 导出与 APK 内打包已核对。Android 15 arm64 模拟器完成服务端停止后的离线复制、
+    密文落盘无明文泄漏、服务端重启后自动补发及 macOS 测试对端接收；`RimeFlowStoreTest`
+    与 `assembleDebug` 通过。
   - 未验证：真机 Keystore 加解密/备份排除回归、`armeabi-v7a` 实际编译、Release APK 签名与构建、
     全 ABI 测试。
 - macOS（P0-A，**已实现代码并接入工程，运行态联调见下**）：
@@ -182,13 +192,64 @@
   - **尚未验证**：将本轮新包实际安装到输入法目录后的 IMK 输入/候选延迟回归、真实 Keychain
     权限与升级继承、带 Secret 的 Appcast 生成本地复测、x86_64 运行态；本轮未改动系统已安装
     `/Library/Input Methods/RimeFlow.app`。
-- Windows（P0-B，**未完成，顺延**）：已生成同步服务草稿（WinHTTP/WebSocket、DPAPI 存储、
-  `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监听、托盘入口设计），但**尚未接入
-  `WeaselServer`/托盘菜单/工程文件，未编译、未联测**。Windows 主机当前关机离线，
-  下次开机后继续接线、VS 构建与 CLI 对端联测。
+  - 2026-12-30 双架构改造：RimeFlow 的 `make package` / `make archive` 按
+    `RIMEFLOW_ARCHS="arm64 x86_64"` 分别构建；`package/thin_app` 在签名前将 app 内
+    13 个 Mach-O 全部裁剪为目标架构（含 librime、插件、Sparkle、rime 工具和 Sync Core）。
+    已生成并通过严格签名、逐 Mach-O 架构及解包载荷验证的安装包：
+    `RimeFlow-1.1.2-arm64.pkg`（68,706,289 bytes，SHA-256
+    `fc539415f19298440daebbd5404e31f32a426b60950a000b8512b4a3330d6f5a`）与
+    `RimeFlow-1.1.2-x86_64.pkg`（69,014,693 bytes，SHA-256
+    `b7b5ec8fc7b0440f1a0e16f1d550ed70ca83e6463ba2f966bbbafb99d4520ec9`）。
+    `install-macos.sh` 按原生硬件选择包并支持 `--arch`，两个包 dry-run 均通过；
+    `postinstall` 在架构不匹配时明确失败。
+  - App 内 `SUFeedURL` 与 `make_archive` 改为架构专属 `appcast-arm64.xml` /
+    `appcast-x86_64.xml`；已在临时目录用正式 `make_archive` 流程和本地 Sparkle 私钥
+    生成两份 appcast，并由 `sign_update --verify` 与包 SHA-256 校验通过。旧 universal
+    包读取的 `appcast.xml` 不再指向新架构包，切换到分架构包需手动重装一次。
+  - **尚未验证**：两个新包尚未安装到 `/Library/Input Methods`（仍需管理员授权）；x86_64
+    运行态未在本机执行（本机无 Rosetta，待 `macos-15-intel` CI 或 Intel Mac）；真实 Keychain
+    继承与系统安装后的 IMK 回归仍待验证。
+- Windows（P0-B，**已接线，未编译/未联测**）：同步服务（WinHTTP/WebSocket、DPAPI 状态、
+  `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监听、自动写入系统剪贴板）已加入
+  `WeaselServer.vcxproj` 并接入 `WeaselServerApp` 生命周期；托盘新增「RimeFlow 同步」子菜单
+  （状态、剪贴板同步开关、自动写入开关、立即重连）与「按应用输入规则…」入口，
+  `WeaselDeployer` 新增 `/apprules`。`scripts/build-windows-sync-core.ps1` 构建
+  x64/Win32 `rimeflow_sync_core.dll`，`client-weasel.yml` 在 `RIMEFLOW_BUILD=1` 时调用它，
+  `install.nsi` 把 DLL 随安装包分发，签名脚本也纳入该 DLL。Windows 主机当前离线，**尚未
+  经过 MSVC 编译、安装包构建与实机联测**；核心已提供持久化发件箱 C ABI，Windows 侧尚未
+  接入（当前为内存发送队列）。
 - `scripts/pair-desktop.py` 可生成桌面端配对二维码/链接（依赖见
   `scripts/pair-desktop-requirements.txt`；当前主环境未安装 `qrcode`）。
-- P2-A（librime 1.19.0 `.userdb.txt` 快照交叉合并验证）：**未开始 / 未验证**。
+- 按应用输入规则（macOS/Windows，**代码已实现，macOS 已构建验证，Windows 待编译**）：
+  进入应用时按本机规则切换 RimeFlow 内部 `ascii_mode`，不持续锁定；手动切换会记录为应用
+  覆盖值，优先级为「手动覆盖 > 应用规则 > 全局默认（跟随当前/中文/英文）」。规则仅本地
+  保存、不参与同步，Android 不实现。macOS 新增输入菜单入口、原生 AppKit 设置面板与
+  `UserDefaults` 存储，并通过 `RIMEFLOW_BUILD=0/1` Debug 构建、规则优先级测试及内建屏
+  真实窗口渲染检查；Windows 新增 WeaselDeployer 设置入口与 `/apprules`、托盘入口、
+  HKCU 注册表存储、键鼠/托盘手动切换记录，并已用 C++17 内存注册表桩验证规则逻辑，
+  但 Windows 主机当前离线，尚需 MSVC 编译与实机联测。
+- macOS 皮肤与外观设置（**代码、隔离存储与 librime 配置/会话验证通过；系统安装后的
+  真实验证待执行**）：内置宣纸/墨夜、海盐/深海、青岚/松夜、霞光/暮紫、原生蓝/暗夜蓝
+  5 组成对浅深皮肤，始终只读保存在应用包内。输入菜单新增「外观与皮肤」子菜单，可快速
+  切换跟随系统/浅色/深色、皮肤与横竖排；「管理皮肤…」窗口支持预览、复制、编辑、删除
+  用户主题及 3–9 候选数量（默认横向 7）。用户主题仅写入
+  `~/Library/RimeFlow/themes/*.yaml`，由 `squirrel.custom.yaml` 的 `__include` 引用；
+  当前选择、横竖排写入 `squirrel.custom.yaml`，候选数量写入 `default.custom.yaml`，
+  外观模式写入 `rimeflow.yaml`。内置 scheme ID 为保留命名，用户配置里的内置覆盖会在
+  写回或重新部署前清理，自定义需复制为用户主题。写入为原子替换，限制在当前用户
+  RimeFlow 目录，拒绝符号链接目标，只管理 RimeFlow 自有键，保留其他字段、嵌套映射和
+  注释；内置文件哈希不变，损坏的用户配置不会改动内置 `squirrel.yaml`/`default.yaml`。
+  隔离测试覆盖内置只读、删除/编辑保护、伪造源路径拒绝、符号链接拒绝、保留覆盖清理、
+  损坏主题跳过、未知字段保留、嵌套 patch 保序/覆盖和损坏配置原样保留；librime 1.19.0
+  隔离会话已确认
+  用户主题 `__include` 可读、`menu/page_size=9` 时 `rime_ice` 上下文返回 9 个候选，且
+  损坏 `squirrel.custom.yaml` 仍回退到内置 `rimeflow_ink_light`；可由
+  `clients/macos/scripts/verify-theme-rime.sh` 重复执行。系统安装后的真实菜单、编辑窗口
+  和候选窗仍待内建屏人工验证。
+- P2-A（librime 1.19.0 `.userdb.txt` 快照交叉合并验证）：**同机双实例基础验证完成，
+  真实跨平台合并待验证**。macOS arm64 上以两个合成 `installation_id` 运行
+  `scripts/verify-rime-dict-sync.sh`，覆盖双方新增、同词学习、重复恢复/导入幂等与
+  损坏快照；测试仅使用合成词库，不代表 macOS/Android/Windows 实机互传结果。
 - macOS 额外推进：未更改系统已安装 `/Library/Input Methods/RimeFlow.app`，未使外接显示器参与测试。
 - 安装/卸载硬化（2026-12-29 补录）：Windows 新增 `uninstall-windows.ps1`、修复
   `install.nsi` 残留问题并让 NSIS 在打包期签名卸载器；新固定签名包
@@ -198,4 +259,12 @@
   `RimeFlow-1.1.2.pkg`（SHA-256 `4b883e1f…`）完成静态/dry-run 校验；真实卸载→重装→
   输入回归待用户回到 Mac 内建屏授权管理员后执行。详见 `desktop-validation-2026-12-29.md`
   第 10 节与 `install-uninstall.md`。
+- 2026-12-30 收尾复核与提交：复跑 `clients/macos/scripts/verify-theme-store.sh`、
+  `verify-theme-rime.sh`、`verify-version-policy.sh` 全部通过（主题存储、librime 1.19.0
+  会话与版本策略）；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、
+  `cargo test --workspace`（36 项）、服务端 `typecheck`/15 项测试/`build`、
+  Android `RimeFlowStoreTest` 与 `spotlessCheck` 均通过。macOS、Android、Windows 子模块
+  的本地改动已分主题提交并更新 `.github/upstream-pins.json`。Windows 新增的工程接线、
+  托盘菜单、`/apprules`、同步核心 DLL 构建脚本与安装包分发仍**未经过 MSVC 编译和实机
+  联测**。
 - 详细结果与风险见 [phase-1-2-report.md](phase-1-2-report.md)。

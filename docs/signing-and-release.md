@@ -131,7 +131,8 @@ Android 构建签名接入待完成：
   `Get-AuthenticodeSignature` 的签名者和状态，最后自动移除临时导入的证书；不要把口令写入
   命令行或日志。
 - `scripts/package-windows-weasel.ps1` 先签 Weasel 自有的 7 个 EXE/DLL，再调用 NSIS 打包并签
-  安装包；第三方 `rime.dll`、`WinSparkle.dll`、`7z`、`curl` 不被重签。
+  安装包；`RIMEFLOW_BUILD=1` 且存在 `rimeflow_sync_core.dll` 时该 DLL 也纳入签名（共 8 个）。
+  第三方 `rime.dll`、`WinSparkle.dll`、`7z`、`curl` 不被重签。
 - 本地实测：重复签名与重新打包后安装包哈希随之变化，但所有项目产物的签名者 SHA-1 始终为
   `495491888456310D5F086EE86472320A28D8508E`；篡改签名文件后变为 `HashMismatch`；
   PFX 路径签名后证书存储中无残留证书。
@@ -251,8 +252,9 @@ Android 构建签名接入待完成：
 - 日志目录：临时目录下 `rimeflow`
 - Rime traits：`RimeFlow` / `流韵输入法` / `rime.rimeflow`
 - 更新：不携带上游 Sparkle Feed/公钥；使用自有 `SUFeedURL`
-  （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）及
-  RimeFlow 专用 EdDSA 公钥，启用应用内更新和 `SUEnableInstallerLauncherService`
+  （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast-<arch>.xml`）
+  及 RimeFlow 专用 EdDSA 公钥，启用应用内更新和 `SUEnableInstallerLauncherService`；
+  2026-12-30 起按 `arm64` / `x86_64` 分别提供纯单架构 PKG 与对应 appcast
 - 本地化：`RimeFlow`、`流韵输入法`、`流韻輸入法` 及对应简繁输入源名称
 - 图标：应用使用 `resources/RimeFlow.icns`（由 `docs/assets/branding/` 定稿导出），输入
   菜单使用 `rimeflow.pdf`；`RimeFlow.icon` 保留为 Icon Composer 源文件。默认上游构建仍
@@ -266,18 +268,34 @@ TIS 启用、系统设置可见与干净注销重登保持均已验证；全新�
 ### 3.4 更新渠道
 
 - **应用内更新（Sparkle）**：`RimeFlow.app` 内置 `Sparkle.framework`，读取 Release 资产
-  `appcast.xml` 并用 `Info.plist` 中的 `SUPublicEDKey` 验证 `sparkle:edSignature`。
+  `appcast-arm64.xml` 或 `appcast-x86_64.xml`，并用 `Info.plist` 中的 `SUPublicEDKey`
+  验证 `sparkle:edSignature`。两个架构的包各自使用同名 `SUFeedURL`，不会在同一个
+  appcast 中混放不同 CPU 架构的包。
   `clients/macos/package/make_archive` 在 `RIMEFLOW_BUILD=1` 且提供
-  `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时生成带签名的 `appcast.xml` 与 `.pkg.sha256`；
+  `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时按架构生成带签名的 `appcast-<arch>.xml` 与
+  `.pkg.sha256`，并在落盘前用 `sign_update --verify` 自检；
   CI 从 Secret `SPARKLE_EDDSA_PRIVATE_KEY` 读取私钥并在步骤结束删除临时文件。
+- **正式发布门禁**：`release-draft.yml` 只创建草稿，并校验 `vX.Y.Z` 标签与 macOS
+  `CURRENT_PROJECT_VERSION` 一致。`publish-release.yml` 为手动工作流，要求输入确认词
+  `PUBLISH`；它下载草稿资产，使用 `scripts/signing/verify-sparkle-appcast.mjs` 以证书内
+  公钥验证两个架构的 Appcast 与 `.pkg.sha256`，校验 Windows appcast 与安装包哈希后，
+  才会以 `latest` 正式发布。草稿或预发布不会写入 `releases/latest/download/`。
 - **命令行安装/更新**：`scripts/install-macos.sh` 支持最新稳定 Release、`--tag` 与本地
-  `--pkg`（含 `--dry-run`）。脚本校验 `.pkg.sha256` 后执行
-  `sudo installer -pkg ... -target /`，随后校验已安装应用的 Bundle ID、固定证书 DR 与
-  `codesign --verify --deep --strict`，不触碰 `~/Library/RimeFlow`。
+  `--pkg`（含 `--dry-run`），并自动按 `arm64`/`x86_64` 选择 Release 资产或接受
+  `--arch`。脚本校验 `.pkg.sha256` 后执行 `sudo installer -pkg ... -target /`，随后校验
+  已安装应用的 Bundle ID、固定证书 DR、`codesign --verify --deep --strict` 与目标架构，
+  不触碰 `~/Library/RimeFlow`。
 - **验证边界**：2026-12-29 已在本地生成 EdDSA 密钥对并写入 GitHub Secret；`RimeFlow.app`
-  内嵌公钥与私钥推导公钥一致；`appcast.xml` 的 EdDSA 签名已由 `sign_update --verify` 与
-  CryptoKit 双重验证，`install-macos.sh --pkg ... --dry-run` 校验 SHA-256 通过。实际从
-  GitHub Release 下载安装以及 Sparkle 跨版本应用内升级仍需在发布正式 Release 后实测。
+  内嵌公钥与私钥推导公钥一致。2026-12-30 已将 macOS 版本提升到 `1.2.0`，本地生成
+  `RimeFlow-1.2.0-arm64.pkg`（68,826,637 bytes，SHA-256
+  `fb4527fd7ebbbaf7d02c77cdc1f9f4a080287961258c5ff502b13be1b758c175`）和
+  `RimeFlow-1.2.0-x86_64.pkg`（69,141,884 bytes，SHA-256
+  `5ea15687182ac289afff65a3a45046b1fed44fd3c33859ca599dc7362776f1fd`），并通过
+  `verify-macos-app.sh`、严格 `codesign`、`verify-sparkle-appcast.mjs` 公钥验签、
+  `install-macos.sh --pkg ... --dry-run` 及 Appcast 篡改负例。全局 `releases/latest`
+  下载安装和 Sparkle 跨版本应用内升级仍需在提交、打标签并执行正式发布工作流后实测。
+  当前机器系统目录仍是 `1.1.2`，`1.2.0` 未安装。已有 universal 安装包读取旧
+  `appcast.xml`，切换到分架构包时需要手动重装一次。
 - **云端构建记录**：`client-squirrel.yml` run `52445097912`（`macos-15-intel`，
   `rimeflow_build=true`、`require_signing=true`）全部通过；CI 制品
   `RimeFlow-1.1.2.pkg` 54,795,609 bytes、SHA-256
@@ -335,7 +353,7 @@ TIS 启用、系统设置可见与干净注销重登保持均已验证；全新�
   - `RimeFlowUpdate.h` 在启动和 `/update` 手动检查前都会统一设置注册表路径、语言、4 段数字
     `FILE_VERSION`、自有 HTTPS 更新源
     `https://github.com/tianwening/rimeflow/releases/latest/download/windows-appcast.xml`（与
-    macOS 的 `appcast.xml` 分开命名）以及 EdDSA 公钥；若公钥设置失败则不发起检查。
+    macOS 的 `appcast-<arch>.xml` 分开命名）以及 EdDSA 公钥；若公钥设置失败则不发起检查。
 - **签名脚本与打包**：
   - `scripts/signing/generate-winsparkle-key.mjs` 生成独立密钥对（拒绝覆盖已有私钥）。
   - `scripts/signing/sign-winsparkle-update.mjs` 基于 Node.js 原生 `crypto` 生成并校验

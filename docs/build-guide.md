@@ -88,6 +88,18 @@ build.bat all
 
 安装包输出到 `clients\windows\output\archives`。
 
+RimeFlow Windows 构建（`RIMEFLOW_BUILD=1`）另需 Rust 工具链以及
+`x86_64-pc-windows-msvc`、`i686-pc-windows-msvc` 目标。Weasel 二进制构建完成后运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ..\..\scripts\build-windows-sync-core.ps1
+```
+
+脚本构建 `rimeflow_sync_core.dll` 并放到 `output\` 与 `output\Win32\`；`install.nsi` 在
+`RIMEFLOW_BUILD=1` 时将该 DLL 装入安装目录，`scripts/signing/sign-windows-artifacts.ps1`
+也会在存在时签名它。`client-weasel.yml` 在 `rimeflow_build` 为真时自动执行此步骤。
+该 Windows 接线尚未经过实际 MSVC 编译与实机联调。
+
 CI 从 `.github/upstream-pins.json` 读取 Weasel pin 对应的 librime 版本，使用官方
 `get-rime.ps1 -use dev -tag <librime_version>` 获取预构建 Rime 依赖，然后执行
 `build.bat data`、`build.bat arm64`；启用签名时，由
@@ -138,7 +150,8 @@ macOS 主机不运行 MSVC/TSF 构建；Windows 主机与 `.github/workflows/cli
   Command Line Tools，但 `/Applications/Xcode.app` 已安装，可只对构建命令设置
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不要求修改全局设置。
 - `action-install.sh` 默认下载官方 `librime 1.19.0` universal 预编译库、deps 和 Sparkle；
-  只有改走源码 `make deps` 路径时才需要 CMake 和 Boost。
+  RimeFlow 模式会在打包前将所有 Mach-O 裁剪为目标单架构。只有改走源码 `make deps`
+  路径时才需要 CMake 和 Boost。
 - Sparkle、plum 由递归子模块提供。
 
 官方构建路径：
@@ -166,7 +179,16 @@ export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain
 ./action-build.sh archive
 ```
 
-该模式生成 `RimeFlow.app` 和 `package/RimeFlow-*.pkg`，使用：
+该模式默认按 `RIMEFLOW_ARCHS="arm64 x86_64"` 分别构建两个纯单架构应用，并用
+`package/thin_app` 在签名前裁剪预编译的 librime、Sparkle 和 Sync Core，最终生成：
+
+- `clients/macos/package/RimeFlow-<版本>-arm64.pkg`
+- `clients/macos/package/RimeFlow-<版本>-x86_64.pkg`
+
+每个包只包含目标架构的 Mach-O，主程序、内嵌动态库、rime 工具和 Sparkle 都在重新签名前
+完成裁剪。`make package` / `make archive` 都会构建这两个架构；仅构建一个架构可设置
+`RIMEFLOW_ARCHS=arm64` 或 `RIMEFLOW_ARCHS=x86_64`。上游兼容模式 `RIMEFLOW_BUILD=0`
+仍保持原 universal 行为。该模式使用：
 
 - Bundle ID：`io.github.tianwening.inputmethod.RimeFlow`
 - 输入源：`io.github.tianwening.inputmethod.RimeFlow.Hans` / `.Hant`
@@ -177,10 +199,10 @@ export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain
 
 该模式使用独立的 `resources/Info-RimeFlow.plist` 与 `resources/rimeflow/InfoPlist.xcstrings`，
 不携带上游 Sparkle Feed/公钥，而是使用 RimeFlow 自己的 `SUFeedURL`
-（`https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml`）和专用
-EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；应用图标与菜单栏图标使用
-自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留上游
-`Rime.icon`/`rime.pdf`。
+（`https://github.com/tianwening/rimeflow/releases/latest/download/appcast-<arch>.xml`）
+和专用 EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；应用图标与菜单栏图标
+使用自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留
+上游 `Rime.icon`/`rime.pdf`。
 
 固定自签名构建（RimeFlow 模式必需；上游兼容模式可选）：
 
@@ -197,21 +219,53 @@ export RIMEFLOW_SPARKLE_EDDSA_KEY_FILE="$HOME/.config/rimeflow/signing/macos/spa
 `make package` 的包目标已强制每次重新签名，旧 `.pkg` 存在也不会跳过签名。外层 `.pkg`
 当前保持未签名，内部应用与内嵌 `librimeflow_sync_core.dylib` 使用固定自签名身份。
 上游模式的 `make_archive` 在没有 Sparkle EdDSA 私钥时会跳过 Appcast 签名；RimeFlow 模式
-在设置 `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时生成 `.pkg.sha256` 和 `appcast.xml`。
+在设置 `RIMEFLOW_SPARKLE_EDDSA_KEY_FILE` 时按架构生成 `.pkg.sha256` 和
+`appcast-arm64.xml` / `appcast-x86_64.xml`；appcast 文件名与包内 `SUFeedURL` 一致。
+RimeFlow 会在启动维护前比较 `~/Library/RimeFlow/installation.yaml` 中的
+`distribution_version` 与当前应用版本；升级后执行完整部署，确保内置皮肤与
+`default.yaml` 不会停留在旧缓存。
 
 命令行安装/更新（下载最新稳定 Release、校验 SHA-256、调用系统安装器）：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tianwening/rimeflow/main/scripts/install-macos.sh | bash
 # 指定版本或使用本地包预检
-bash scripts/install-macos.sh --tag v1.1.2
-bash scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.1.2.pkg --dry-run
+bash scripts/install-macos.sh --tag v1.2.0
+bash scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.2.0-arm64.pkg --dry-run
+bash scripts/install-macos.sh --pkg clients/macos/package/RimeFlow-1.2.0-x86_64.pkg --dry-run
 ```
 
-应用内更新使用 Sparkle 2：`appcast.xml` 作为 Release 资产随版本发布；`SUPublicEDKey`
-固定为 RimeFlow 专用 EdDSA 公钥，签名私钥只保存在本地安全文件和 GitHub Secret
-`SPARKLE_EDDSA_PRIVATE_KEY`。`releases/latest/download/appcast.xml` 只对已发布的正式 Release
-生效，草稿或预发布版本不会出现在 `latest` 路径。
+`install-macos.sh` 默认通过 `sysctl.proc_translated` 区分 Apple Silicon 原生与 Rosetta
+终端，下载对应架构的 `RimeFlow-<版本>-<arch>.pkg`；也可用 `--arch arm64|x86_64` 显式选择。
+
+应用内更新使用 Sparkle 2：`appcast-arm64.xml` 与 `appcast-x86_64.xml` 作为 Release 资产
+随版本发布；`SUPublicEDKey` 固定为 RimeFlow 专用 EdDSA 公钥，签名私钥只保存在本地安全文件
+和 GitHub Secret `SPARKLE_EDDSA_PRIVATE_KEY`。旧 universal 安装包的 `appcast.xml` Feed
+不再指向新架构包；已有 universal 用户需要手动重装一次。`releases/latest/download/appcast-<arch>.xml`
+只对已发布的正式 Release 生效，草稿或预发布版本不会出现在 `latest` 路径。
+
+正式发布稳定更新：
+
+1. 提升版本、提交并推送 macOS 子模块，更新主仓库 gitlink 与
+   `.github/upstream-pins.json` 中的 `macos.commit`，运行
+   `node scripts/verify-pins.mjs` 后再创建匹配标签（例如 `v1.2.0`）。
+2. 标签触发的 `release-draft.yml` 会校验标签与 macOS
+   `CURRENT_PROJECT_VERSION` 一致，并生成草稿 Release 与全部平台资产。
+3. 人工完成安装与回归后，在 GitHub Actions 手动运行 `publish-release.yml`，输入标签和
+   确认词 `PUBLISH`。该工作流会用包内 `SUPublicEDKey` 与 Windows 固定公钥重新验签
+   Appcast、核验 SHA-256，成功后才将草稿提升为正式 `latest` Release。
+
+本地独立核验命令：
+
+```sh
+node scripts/signing/verify-sparkle-appcast.mjs \
+  --appcast clients/macos/package/appcast-arm64.xml \
+  --package clients/macos/package/RimeFlow-1.2.0-arm64.pkg \
+  --sha256-file clients/macos/package/RimeFlow-1.2.0-arm64.pkg.sha256 \
+  --info-plist clients/macos/build/arm64/Build/Products/Release/RimeFlow.app/Contents/Info.plist \
+  --expected-version 1.2.0 --expected-arch arm64 \
+  --repository tianwening/rimeflow --tag v1.2.0
+```
 
 证书生成、独立钥匙串导入、CI Secrets 与 TCC/钥匙串边界见
 [签名与发布](signing-and-release.md) 和 `scripts/signing/README.md`。
@@ -234,13 +288,15 @@ Squirrel 1.1.2 的 `package/add_data_files` 会把缺失的 plum 文件写入
 
 ```sh
 sh scripts/verify-macos-app.sh \
-  clients/macos/build/Build/Products/Release/RimeFlow.app \
+  clients/macos/build/arm64/Build/Products/Release/RimeFlow.app \
   io.github.tianwening.inputmethod.RimeFlow
 sh scripts/verify-macos-ffi.sh
 ```
 
-`verify-macos-app.sh` 检查通用架构、librime `1.19.0` 链接、OpenCC/词频模型、输入源 ID、
-连接名和标准安装路径；`verify-macos-ffi.sh` 构建 arm64/x86_64 通用 Sync Core，并执行
+对上例设置 `MACOS_REQUIRED_ARCHS=arm64`（或 `x86_64`）；不设置时 RimeFlow 包会从单架构
+可执行文件推导并强制整个 app 内所有 Mach-O 都是该单架构。`verify-macos-app.sh` 检查
+librime `1.19.0` 链接、OpenCC/词频模型、输入源 ID、连接名、标准安装路径与对应
+`appcast-<arch>.xml` Feed；`verify-macos-ffi.sh` 仍构建 arm64/x86_64 通用 Sync Core，并执行
 arm64 Swift 运行态与 x86_64 链接检查。
 
 本仓库脚本：
@@ -250,9 +306,10 @@ sh scripts/build-client.sh macos
 ```
 
 2026-12-28 已在本机通过 `DEVELOPER_DIR` 使用 Xcode 27.3 完成上游 Squirrel 与隔离
-RimeFlow 两种固定签名 universal 构建、PKG 载荷核验、arm64 CLI 启动和隔离目录词库部署；
-`.github/workflows/client-squirrel.yml` 默认执行上游兼容构建，可通过
-`rimeflow_build=true` 触发 RimeFlow 模式。详见 [testing.md](testing.md)。
+RimeFlow 两种固定签名构建、PKG 载荷核验、arm64 CLI 启动和隔离目录词库部署；
+2026-12-30 的 RimeFlow 模式改为按 `arm64` / `x86_64` 分别构建与验证，
+`.github/workflows/client-squirrel.yml` 默认执行上游兼容 universal 构建，可通过
+`rimeflow_build=true` 触发双架构 RimeFlow 模式。详见 [testing.md](testing.md)。
 
 ## 7. Android / Trime
 
