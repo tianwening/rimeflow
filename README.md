@@ -77,11 +77,15 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   `squirrel.yaml`/`default.yaml`。隔离存储、嵌套配置保留和 librime 会话探针已通过，
   系统安装后的真实菜单/面板/候选窗验证仍待执行。
 - Windows 侧同步服务（WinHTTP/WebSocket、DPAPI、`AddClipboardFormatListener` 剪贴板监听、
-  自动写入系统剪贴板）已接入 `WeaselServer` 工程与生命周期，托盘新增「RimeFlow 同步」
-  子菜单（状态、剪贴板同步/自动写入开关、立即重连）与「按应用输入规则…」入口，
-  `WeaselDeployer` 新增 `/apprules`；x64/Win32 `rimeflow_sync_core.dll` 由
+  自动写入系统剪贴板）已接入 `WeaselServer` 工程与生命周期，并接入 Rust 核心的持久化
+  发件箱：剪贴板复制先写入 DPAPI 持久化队列，启动、重连及定时轮询时补发，重启后可恢复。
+  托盘「RimeFlow 同步」子菜单新增添加设备（创建配对邀请，链接仅写本机剪贴板）、通过
+  配对链接加入、设备与剪贴板历史，以及带待发送数量的状态、剪贴板同步/自动写入开关和
+  立即重连；新增配对、加入、设备与历史对话框，`WeaselDeployer` 新增 `/apprules`；
+  x64/Win32 `rimeflow_sync_core.dll` 由
   `scripts/build-windows-sync-core.ps1` 构建并随 RimeFlow 安装包分发，签名脚本纳入该 DLL。
-  Windows 主机当前离线，**尚未经过 MSVC 编译、安装包构建与实机联测**。
+  同步服务、对话框和 `AppRulesDialog` 已通过 MinGW 交叉编译器的 `-fsyntax-only` 静态检查
+  与工程 XML 校验；Windows 主机当前离线，**尚未经过 MSVC 编译、安装包构建与实机联测**。
 - `scripts/pair-desktop.py` 可为桌面端配对生成二维码/配对链接（依赖 `qrcode` 等，见
   `scripts/pair-desktop-requirements.txt`）。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
@@ -100,7 +104,8 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
 - Phase 1/2 的配对、加密、WebSocket 同步、剪贴板历史、防回环与撤销主链路已在核心、服务端
   与 Android 自动化测试中覆盖；macOS/Android 同步核心和持久化发件箱已完成隔离联调，
-  三端跨设备实机联调与 Windows 客户端实机联调仍待完成（Windows 客户端代码已接线，未编译）。
+  Windows 已完成同步服务、持久化发件箱与配对/设备/历史对话框接线并通过 MinGW 静态检查；
+  三端跨设备实机联调与 Windows 客户端 MSVC 编译/实机联调仍待完成。
   `librime 1.19.0` `.userdb.txt` 快照
   合并已在同机双 `installation_id` 合成词库上通过基础验证
   （`scripts/verify-rime-dict-sync.sh`），真实跨平台词库同步仍待 Phase 3。
@@ -296,13 +301,17 @@ foundation validation is complete).
   Isolated store tests, nested-config preservation, and librime session probes pass; live
   menu/panel/candidate-window validation after system installation remains pending.
 - Windows now wires its sync service (WinHTTP/WebSocket, DPAPI state,
-  `AddClipboardFormatListener` clipboard listening, auto-write to the system clipboard) into
-  the `WeaselServer` project and lifecycle. The tray has a RimeFlow Sync submenu (status,
-  clipboard-sync/auto-write toggles, reconnect) and an Application rules entry, and
-  `WeaselDeployer` accepts `/apprules`. `scripts/build-windows-sync-core.ps1` builds the
+  `AddClipboardFormatListener` clipboard listening, auto-write to the system clipboard, and the
+  core's persistent outbox for retry after restart/reconnect) into the `WeaselServer` project
+  and lifecycle. The tray's RimeFlow Sync submenu adds Add device (create invitation, copied
+  locally without syncing), Join with pairing link, Devices & clipboard history, a
+  pending-outbox count in the status line, clipboard-sync/auto-write toggles, and reconnect;
+  pairing, join, device, and history dialogs are wired in as well, and `WeaselDeployer`
+  accepts `/apprules`. `scripts/build-windows-sync-core.ps1` builds the
   x64/Win32 `rimeflow_sync_core.dll` used by `client-weasel.yml` when `RIMEFLOW_BUILD=1`,
-  and the installer ships and signs it. The Windows host is offline, so this is still not
-  MSVC-compiled, packaged, or live-tested.
+  and the installer ships and signs it. The sync service, dialogs, and `AppRulesDialog` pass
+  MinGW `-fsyntax-only` checks with stub headers and the project XML validates, but the
+  Windows host is offline, so this is still not MSVC-compiled, packaged, or live-tested.
 - Docker Compose, repository scripts, and GitHub Actions workflows are present.
 - Stable self-signed identity tools exist for macOS, Windows, and Android. macOS uses a
   SayMint-style fixed certificate, passes signed Squirrel CI (`52251136673`), and has
@@ -315,9 +324,11 @@ foundation validation is complete).
 - Sync is designed local-first with a self-hosted blind relay (VPS, NAS, or home server);
   an official central cloud and raw keystroke upload are not required.
 - Pairing, encryption, WebSocket sync, clipboard history, loop suppression, and revocation
-  are implemented in the core, server, and Android client with automated test coverage.
-  Cross-device live testing, Windows client integration, and Phase 3 dictionary sync
-  (including `librime 1.19.0 .userdb.txt` snapshot cross-merge) remain pending.
+  are implemented in the core, server, and Android client with automated test coverage; the
+  macOS and Android persistent-outbox integrations have isolated validation, and Windows now
+  has code wiring for the sync service, outbox, and pairing/device/history dialogs. Cross-device
+  live testing, the Windows MSVC build and live test, and Phase 3 dictionary sync (including
+  `librime 1.19.0 .userdb.txt` snapshot cross-merge) remain pending.
 - Phase 0 build artifacts are validation outputs, not production releases. Windows and
   Android packages still validate upstream builds; the installed macOS package still needs
   a re-login for input-source activation, and Windows still needs SmartScreen, reboot, and

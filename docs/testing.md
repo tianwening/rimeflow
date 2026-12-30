@@ -363,4 +363,10 @@ Rust 模块、服务端骨架、仓库完整性和依赖安全检查通过，mac
 | 服务端 | `pnpm --dir server typecheck`、`pnpm --dir server test`、`pnpm --dir server build` | 通过（15 项测试） |
 | Android 同步存储 | `./gradlew :app:testDebugUnitTest --tests 'com.osfans.trime.rimeflow.RimeFlowStoreTest'` | 通过 |
 | Android 格式 | `./gradlew spotlessCheck` | 通过 |
-| Windows 同步核心脚本/接线 | — | **未验证**：Windows 主机离线，`build-windows-sync-core.ps1` 与 MSVC/NSIS 构建待实机执行 |
+| Windows 同步接线静态检查 | `x86_64-w64-mingw32-g++ -std=c++17 -fsyntax-only -Wall -Wextra -Werror`（`RimeFlowSyncService.cpp`、`RimeFlowSyncDialogs.cpp`、`AppRulesDialog.cpp`，使用 stub `stdafx.h`）、`xmllint --noout` 校验 `WeaselServer.vcxproj`/`.filters` 与 `Directory.Build.props`、`git -c core.whitespace=cr-at-eol diff --check` | 通过（仅静态检查，不等价于 MSVC 编译） |
+| Windows 同步接线构建与实机联测 | — | **未验证**：Windows 主机离线，`build-windows-sync-core.ps1`、MSVC/NSIS 构建、持久化发件箱重启补发、配对/设备/历史对话框与实机剪贴板同步待实机执行 |
+
+2026-12-30 子模块本地提交（尚未 push）：`clients/windows` 为 `bd3f399`（同步服务接线）、
+`67cd9c9`（按应用输入规则）与 `e59b729`（持久化发件箱与同步对话框），`clients/macos` 为
+`803c25b`，`clients/android` 为 `036c26b`；主仓库 `.github/upstream-pins.json` 与 gitlink
+由 `node scripts/verify-pins.mjs` 校验。

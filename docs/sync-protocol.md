@@ -168,10 +168,13 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
     使用 `NSPasteboard.general.changeCount` 低频轮询，二者均运行在独立工作队列，不阻塞 IMK
     输入线程；自动写入默认关闭。
   - Windows 同步服务使用当前用户作用域 DPAPI（`CryptProtectData`/`CryptUnprotectData`）保存
-    `ClientState`，以 `AddClipboardFormatListener` + `WM_CLIPBOARDUPDATE` 与
-    `GetClipboardSequenceNumber` 防回环，已接入 `WeaselServer` 工程、生命周期与托盘菜单，
+    `ClientState`（含持久化发件箱），以 `AddClipboardFormatListener` + `WM_CLIPBOARDUPDATE`
+    与 `GetClipboardSequenceNumber` 防回环，已接入 `WeaselServer` 工程、生命周期、托盘菜单
+    与配对/设备/剪贴板历史对话框；剪贴板复制先进入持久化发件箱，在启动、重连及 15 秒定时
+    轮询时通过共享 HTTP 传输补发，配对链接仅写本机剪贴板而不参与同步。
     `rimeflow_sync_core.dll` 由 `scripts/build-windows-sync-core.ps1` 构建并随 RimeFlow 安装包
-    分发；该端尚未在 Windows 主机上编译与实机联调。
+    分发；该端已通过 MinGW `-fsyntax-only` 静态检查，尚未在 Windows 主机上进行 MSVC 编译、
+    打包与实机联调。
 - 配对展示与公钥核对：桌面端配对以 `rimeflow://pair?invite_id=...&invite_secret=...&invite_payload=...&server_url=...`
   链接/二维码传递一次性邀请；`scripts/pair-desktop.py` 可生成二维码或配对链接。Android 使用
   ZXing 扫描该二维码并提交加入请求；群主端在确认前核对加入方 Ed25519 公钥并显式批准。

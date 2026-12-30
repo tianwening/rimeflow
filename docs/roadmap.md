@@ -211,13 +211,21 @@
     继承与系统安装后的 IMK 回归仍待验证。
 - Windows（P0-B，**已接线，未编译/未联测**）：同步服务（WinHTTP/WebSocket、DPAPI 状态、
   `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监听、自动写入系统剪贴板）已加入
-  `WeaselServer.vcxproj` 并接入 `WeaselServerApp` 生命周期；托盘新增「RimeFlow 同步」子菜单
-  （状态、剪贴板同步开关、自动写入开关、立即重连）与「按应用输入规则…」入口，
-  `WeaselDeployer` 新增 `/apprules`。`scripts/build-windows-sync-core.ps1` 构建
+  `WeaselServer.vcxproj` 并接入 `WeaselServerApp` 生命周期；已接入 Rust 核心的持久化发件箱
+  （`rimeflow_client_queue_clipboard_send` / `rimeflow_client_prepare_outbox_flush` /
+  `rimeflow_client_apply_outbox_response`）：剪贴板复制先入 DPAPI 持久化队列，启动、重连及
+  15 秒定时器与 WebSocket 连接成功时触发补发，发送线程通过共享 HTTP 传输执行，重启/断网后恢复。
+  托盘「RimeFlow 同步」子菜单包含带待发送数量的状态、添加设备（创建邀请）、通过配对链接
+  加入、设备与剪贴板历史、剪贴板同步开关、自动写入开关、立即重连，以及
+  「按应用输入规则…」入口。新增 `RimeFlowSyncDialogs`：创建/批准一次性邀请并核对 Ed25519
+  公钥、粘贴链接加入并显示本机公钥、设备列表/撤销、剪贴板历史/立即拉取/复制所选；配对
+  链接只写本机剪贴板，不进入同步。`WeaselDeployer` 新增 `/apprules`，修复
+  `std::max<int>` 编译错误，并为 `RIMEFLOW_BUILD=1` 增加 `/utf-8`。
+  `scripts/build-windows-sync-core.ps1` 构建
   x64/Win32 `rimeflow_sync_core.dll`，`client-weasel.yml` 在 `RIMEFLOW_BUILD=1` 时调用它，
-  `install.nsi` 把 DLL 随安装包分发，签名脚本也纳入该 DLL。Windows 主机当前离线，**尚未
-  经过 MSVC 编译、安装包构建与实机联测**；核心已提供持久化发件箱 C ABI，Windows 侧尚未
-  接入（当前为内存发送队列）。
+  `install.nsi` 把 DLL 随安装包分发，签名脚本也纳入该 DLL。同步服务、对话框和
+  `AppRulesDialog` 已通过 MinGW 交叉编译器的 `-fsyntax-only` 静态检查、工程 XML 校验与
+  `verify-pins.mjs`；Windows 主机当前离线，**尚未经过 MSVC 编译、安装包构建与实机联测**。
 - `scripts/pair-desktop.py` 可生成桌面端配对二维码/链接（依赖见
   `scripts/pair-desktop-requirements.txt`；当前主环境未安装 `qrcode`）。
 - 按应用输入规则（macOS/Windows，**代码已实现，macOS 已构建验证，Windows 待编译**）：
@@ -264,7 +272,7 @@
   会话与版本策略）；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、
   `cargo test --workspace`（36 项）、服务端 `typecheck`/15 项测试/`build`、
   Android `RimeFlowStoreTest` 与 `spotlessCheck` 均通过。macOS、Android、Windows 子模块
-  的本地改动已分主题提交并更新 `.github/upstream-pins.json`。Windows 新增的工程接线、
-  托盘菜单、`/apprules`、同步核心 DLL 构建脚本与安装包分发仍**未经过 MSVC 编译和实机
-  联测**。
+  的本地改动已分主题提交并更新 `.github/upstream-pins.json`（Windows 新增持久化发件箱
+  与配对/设备/历史对话框提交 `e59b729`）。Windows 代码已通过 MinGW `-fsyntax-only` 静态
+  检查和工程 XML 校验，但仍**未经过 MSVC 编译、打包和实机联测**。
 - 详细结果与风险见 [phase-1-2-report.md](phase-1-2-report.md)。

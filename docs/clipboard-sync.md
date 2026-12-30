@@ -145,7 +145,7 @@
 7. 来源设备、时间、在线状态和同步错误正确显示。
 8. 多设备组之间数据完全隔离。
 
-## 当前实现状态（2026-12-29）
+## 当前实现状态（2026-12-30）
 
 - 已实现并验证：服务端配对/设备/加密信封/离线队列/ACK/撤销；Rust 公共核心加密与签名；
   Android（Trime Fork）配对界面、WebSocket 同步、历史入库、自动写入开关，并在 Android 15
@@ -156,7 +156,11 @@
   配对签名与加解密全部由 Rust `SyncClient` 通过 JNI 驱动，与 macOS / Windows 使用同一套
   `rimeflow_client_*` 行为。旧版分散的 `server_url/token/identity/peers/cursor` 等
   SharedPreferences 字段会在首次启动时折叠成 `client_state_json`，升级后保持已配对状态。
-- 未完成：macOS Squirrel 与 Windows Weasel 客户端接入；二维码扫描；来源设备在
+- macOS Squirrel 与 Windows Weasel 已接入客户端同步代码：macOS 已使用 Xcode 构建并通过
+  同步核心/存储隔离验证；Windows 已接入 DPAPI 持久化出站队列、启动/重连/定时补发、托盘
+  菜单和配对/设备/剪贴板历史对话框，配对链接仅写本机剪贴板，并通过 MinGW `-fsyntax-only`
+  静态检查，尚未经 MSVC 编译、安装包构建或实机联调。
+- 未完成：两端实机配对、撤销、断网补发、防回环与自动写入验证；二维码扫描；来源设备在
   Trime 剪贴板面板中的 UI 展示；敏感内容过滤与细化冲突策略。协议细节见
   [sync-protocol.md](sync-protocol.md)。
 
