@@ -51,10 +51,28 @@ function shutdown(signal: string): void {
   console.log(`Received ${signal}; shutting down`);
   clearInterval(cleanupTimer);
   hub.closeAll();
-  server.close(() => {
-    db.close();
-    process.exitCode = 0;
-  });
+  let closed = false;
+  const finish = (): void => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    try {
+      db.close();
+    } catch {
+      // Already closed.
+    }
+    process.exit(0);
+  };
+  const forceTimer = setTimeout(finish, 1_000);
+  forceTimer.unref();
+  server.close(finish);
+  if ("closeIdleConnections" in server && typeof server.closeIdleConnections === "function") {
+    server.closeIdleConnections();
+  }
+  if ("closeAllConnections" in server && typeof server.closeAllConnections === "function") {
+    server.closeAllConnections();
+  }
 }
 
 process.once("SIGINT", () => shutdown("SIGINT"));

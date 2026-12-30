@@ -251,3 +251,112 @@ test("websocket authenticates, relays, acks and enforces revocation", async () =
     db.close();
   }
 });
+
+test("websocket suppresses duplicate broadcasts and paginates offline pending messages", async () => {
+  const db = openDatabase(":memory:");
+  const hub = new SyncHub(db);
+  const app = createApp(db, hub);
+  const injectWebSocket = registerSyncWebSocket(app, db, hub);
+  const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+  injectWebSocket(server);
+  await new Promise<void>((resolve) => {
+    if (server.listening) {
+      resolve();
+    } else {
+      server.once("listening", () => resolve());
+    }
+  });
+  const port = (server.address() as AddressInfo).port;
+  const url = `ws://127.0.0.1:${port}/ws`;
+
+  const alice = await registerDevice(app, "dev_dup_alice_01");
+  const bob = await pairDevice(app, alice, "dev_dup_bob_0001");
+  const aliceInfo = { deviceId: alice.deviceId, groupId: alice.groupId };
+  const sockets: TestSocket[] = [];
+
+  try {
+    const aliceSocket = await TestSocket.connect(url);
+    sockets.push(aliceSocket);
+    aliceSocket.send({ type: "hello", protocol_version: 1, token: alice.token });
+    assert.equal((await aliceSocket.next()).type, "hello_ok");
+
+    const bobSocket = await TestSocket.connect(url);
+    sockets.push(bobSocket);
+    bobSocket.send({ type: "hello", protocol_version: 1, token: bob.token });
+    assert.equal((await bobSocket.next()).type, "hello_ok");
+
+    const first = envelope(aliceInfo);
+    aliceSocket.send({ type: "send", envelope: first });
+    const firstSent = await aliceSocket.next();
+    assert.equal(firstSent.type, "sent");
+    assert.equal(firstSent.duplicate, false);
+    assert.equal((await bobSocket.next()).envelope.message_id, first.message_id);
+
+    aliceSocket.send({ type: "send", envelope: first });
+    const dupSent = await aliceSocket.next();
+    assert.equal(dupSent.type, "sent");
+    assert.equal(dupSent.server_sequence, firstSent.server_sequence);
+    assert.equal(dupSent.duplicate, true);
+
+    const second = envelope(aliceInfo);
+    aliceSocket.send({ type: "send", envelope: second });
+    assert.equal((await aliceSocket.next()).type, "sent");
+    const nextForBob = await bobSocket.next();
+    assert.equal(nextForBob.envelope.message_id, second.message_id);
+
+    bobSocket.close();
+    await bobSocket.closed;
+
+    for (let index = 0; index < 5; index += 1) {
+      const res = await requestJson(app, "POST", "/api/v1/messages", {
+        token: alice.token,
+        body: envelope(aliceInfo),
+      });
+      assert.equal(res.status, 200);
+    }
+
+    const bobReconnect = await TestSocket.connect(url);
+    sockets.push(bobReconnect);
+    bobReconnect.send({ type: "hello", protocol_version: 1, token: bob.token });
+    const helloOk = await bobReconnect.next();
+    assert.equal(helloOk.type, "hello_ok");
+    assert.equal(helloOk.latest_sequence, 7);
+
+    bobReconnect.send({ type: "pending", after: 2, limit: 2 });
+    const page1 = await bobReconnect.next();
+    assert.equal(page1.type, "pending_result");
+    assert.deepEqual(
+      page1.messages.map((item: { server_sequence: number }) => item.server_sequence),
+      [3, 4],
+    );
+    assert.equal(page1.latest_sequence, 7);
+
+    bobReconnect.send({ type: "pending", after: 4, limit: 2 });
+    const page2 = await bobReconnect.next();
+    assert.deepEqual(
+      page2.messages.map((item: { server_sequence: number }) => item.server_sequence),
+      [5, 6],
+    );
+
+    bobReconnect.send({ type: "pending", after: 6, limit: 2 });
+    const page3 = await bobReconnect.next();
+    assert.deepEqual(
+      page3.messages.map((item: { server_sequence: number }) => item.server_sequence),
+      [7],
+    );
+
+    bobReconnect.send({ type: "ack", server_sequence: 7 });
+    assert.deepEqual(await bobReconnect.next(), { type: "acked", last_acked_server_sequence: 7 });
+  } finally {
+    for (const socket of sockets) {
+      try {
+        socket.close();
+      } catch {
+        // already closed
+      }
+    }
+    hub.closeAll();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.close();
+  }
+});
