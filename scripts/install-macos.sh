@@ -7,19 +7,42 @@ expected_cert_leaf="${RIMEFLOW_SIGNING_CERT_LEAF_SHA1:-f22e2c9b378da2f66315b4c33
 app_path="/Library/Input Methods/RimeFlow.app"
 tag="latest"
 local_pkg=""
+requested_arch=""
 dry_run=0
 downloaded_pkg=""
 downloaded_checksum=""
 
+detect_macos_arch() {
+  local machine
+  machine="$(uname -m)"
+  case "${machine}" in
+    arm64)
+      printf 'arm64\n'
+      ;;
+    x86_64)
+      if [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" == "1" ]]; then
+        printf 'arm64\n'
+      else
+        printf 'x86_64\n'
+      fi
+      ;;
+    *)
+      echo "error: unsupported macOS architecture: ${machine}" >&2
+      exit 1
+      ;;
+  esac
+}
+
 usage() {
   cat <<'EOF'
-Usage: install-macos.sh [--tag <vX.Y.Z>] [--pkg <path>] [--dry-run]
+Usage: install-macos.sh [--tag <vX.Y.Z>] [--pkg <path>] [--arch <arm64|x86_64>] [--dry-run]
 
 Download, verify and install a RimeFlow macOS package. With no --tag, the
 latest published (non-draft, non-prerelease) GitHub release is used.
 
   --tag <tag>   Install a specific release tag, e.g. v1.1.2.
   --pkg <path>  Verify and install a local package (dry-run friendly).
+  --arch <arch> Select arm64 or x86_64 explicitly; defaults to native hardware.
   --dry-run     Download/verify only; do not run the installer.
   -h, --help    Show this help.
 
@@ -49,6 +72,11 @@ while [[ $# -gt 0 ]]; do
       local_pkg="$2"
       shift 2
       ;;
+    --arch)
+      [[ $# -ge 2 ]] || { echo "error: --arch requires a value" >&2; exit 2; }
+      requested_arch="$2"
+      shift 2
+      ;;
     --dry-run)
       dry_run=1
       shift
@@ -64,6 +92,21 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -n "${requested_arch}" ]]; then
+  target_arch="${requested_arch}"
+elif [[ -n "${RIMEFLOW_MACOS_ARCH:-}" ]]; then
+  target_arch="${RIMEFLOW_MACOS_ARCH}"
+else
+  target_arch="$(detect_macos_arch)"
+fi
+case "${target_arch}" in
+  arm64|x86_64) ;;
+  *)
+    echo "error: --arch must be arm64 or x86_64" >&2
+    exit 2
+    ;;
+esac
 
 if [[ -n "${local_pkg}" ]]; then
   [[ -f "${local_pkg}" ]] || { echo "error: package not found: ${local_pkg}" >&2; exit 1; }
@@ -95,7 +138,7 @@ else
     tag="v${tag}"
   fi
   version="${tag#v}"
-  asset_name="RimeFlow-${version}.pkg"
+  asset_name="RimeFlow-${version}-${target_arch}.pkg"
   base_url="https://github.com/${repo}/releases/download/${tag}"
   downloaded_pkg="$(mktemp "${TMPDIR:-/tmp}/rimeflow-update.XXXXXX.pkg")"
   downloaded_checksum="${downloaded_pkg}.sha256"
@@ -151,5 +194,10 @@ if [[ "${requirement}" != *"identifier \"${expected_bundle_id}\""* || \
   exit 1
 fi
 installed_version="$(plutil -extract CFBundleVersion raw -o - "${info_plist}")"
-echo "Installed RimeFlow ${installed_version} (${bundle_id}); signature verified."
+installed_archs="$(lipo -archs "${app_path}/Contents/MacOS/RimeFlow" | xargs)"
+if [[ "${installed_archs}" != "${target_arch}" ]]; then
+  echo "error: installed RimeFlow architecture mismatch: got ${installed_archs}, expected ${target_arch}" >&2
+  exit 1
+fi
+echo "Installed RimeFlow ${installed_version} (${bundle_id}, ${installed_archs}); signature verified."
 echo "User data under ~/Library/RimeFlow was left untouched."

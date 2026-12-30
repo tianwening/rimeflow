@@ -96,8 +96,14 @@ make package \
   `Authority=RimeFlow Stable Signing`、非 ad-hoc、requirement 含 `certificate leaf`；
   若存在内嵌 `Contents/Frameworks/librimeflow_sync_core.dylib`，也会单独校验其固定证书
   签名与 requirement，并支持通过 `RIMEFLOW_MACOS_SIGNING_CERT_SHA1` 固定 leaf 指纹。
-- `package/RimeFlow.pkg`（或 `package/Squirrel.pkg`）目标被声明为 `.PHONY`，`make package`
-  每次都会重新签名并调用 `make_package`，不会再因为旧 `.pkg` 已存在而跳过签名步骤。
+- RimeFlow 模式下 `make package` / `make archive` 会按 `RIMEFLOW_ARCHS`（默认
+  `arm64 x86_64`）分别构建，签名前由 `package/thin_app` 将 app 内所有 Mach-O 裁剪为
+  目标单架构，再生成 `package/RimeFlow-<arch>.pkg` 或
+  `package/RimeFlow-<version>-<arch>.pkg`。`RIMEFLOW_BUILD=0` 的上游 Squirrel 仍保持
+  `package/Squirrel.pkg` 的 universal 行为。
+- `package/RimeFlow-<arch>.pkg`（或 `package/Squirrel.pkg`）目标被声明为 `.PHONY`，
+  `make package` 每次都会重新签名并调用 `make_package`，不会再因为旧 `.pkg` 已存在而
+  跳过签名步骤。
 - `RIMEFLOW_BUILD=1` 时必须提供 `RIMEFLOW_SIGN_IDENTITY`（或上游 `DEV_ID`），否则 Makefile
   直接报错，不静默退回 ad-hoc；仅显式设置 `RIMEFLOW_ALLOW_UNSIGNED=1` 才允许未签名构建。
 - 自签名路径不使用 `--options runtime`、不调用 `productsign` / `notarytool` / `stapler`，
@@ -247,7 +253,7 @@ gh secret set WINSPARKLE_EDDSA_PRIVATE_KEY --repo tianwening/rimeflow \
 - 对应 Base64 公钥固定在 `clients/windows/WeaselServer/RimeFlowUpdate.h` 与
   `.github/workflows/client-weasel.yml`：`CV+nQ1ugrGf8bJ8ABxbFptngaThnZBNXTcufMMtMdE8=`。
 - `scripts/signing/sign-winsparkle-update.mjs` 提供 `--print-pubkey`、`--sign` 与
-  `--verify`，生成并校验 `windows-appcast.xml`（避免与 macOS 的 `appcast.xml` 重名）。
+  `--verify`，生成并校验 `windows-appcast.xml`（与 macOS 的 `appcast-<arch>.xml` 分开）。
 - `scripts/install-windows.ps1` 提供命令行下载、校验 SHA-256 与 Authenticode 指纹后安装的
   更新通道。
 

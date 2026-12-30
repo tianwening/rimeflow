@@ -82,28 +82,30 @@ if [[ -x "${app_executable}" ]]; then
   sleep 1
 fi
 
-if [[ "$(/usr/bin/id -u)" -eq 0 ]]; then
-  privileged=()
-else
-  privileged=(/usr/bin/sudo)
-fi
+run_privileged() {
+  if [[ "$(/usr/bin/id -u)" -eq 0 ]]; then
+    "$@"
+  else
+    /usr/bin/sudo "$@"
+  fi
+}
 
 if [[ -d "${app_path}" ]]; then
   trash_dir="${user_home}/.Trash"
   mkdir -p "${trash_dir}"
   stamp="$(/bin/date +%Y%m%d-%H%M%S)"
   trash_target="${trash_dir}/RimeFlow-uninstalled-${stamp}.app"
-  "${privileged[@]}" /bin/mv "${app_path}" "${trash_target}"
-  "${privileged[@]}" /usr/sbin/chown -R "${console_user}" "${trash_target}"
+  run_privileged /bin/mv "${app_path}" "${trash_target}"
+  run_privileged /usr/sbin/chown -R "${console_user}" "${trash_target}"
   echo "Moved removed app to: ${trash_target}"
 else
   echo "Application is already absent: ${app_path}"
 fi
 
-"${privileged[@]}" "${lsregister}" -u "${app_path}" >/dev/null 2>&1 || true
+run_privileged "${lsregister}" -u "${app_path}" >/dev/null 2>&1 || true
 for pkg_id in "${pkg_ids[@]}"; do
   if /usr/sbin/pkgutil --pkg-info "${pkg_id}" >/dev/null 2>&1; then
-    "${privileged[@]}" /usr/sbin/pkgutil --forget "${pkg_id}" >/dev/null
+    run_privileged /usr/sbin/pkgutil --forget "${pkg_id}" >/dev/null
     echo "Forgot package receipt: ${pkg_id}"
   fi
 done

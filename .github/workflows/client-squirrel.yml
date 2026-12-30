@@ -56,6 +56,7 @@ jobs:
       RIMEFLOW_APP_NAME: ${{ inputs.rimeflow_build && 'RimeFlow' || 'Squirrel' }}
       RIMEFLOW_BUNDLE_ID: ${{ inputs.rimeflow_build && 'io.github.tianwening.inputmethod.RimeFlow' || 'im.rime.inputmethod.Squirrel' }}
       RIMEFLOW_RIME_ICE_DIR: ${{ inputs.rimeflow_build && format('{0}/build/resources/rime-ice', github.workspace) || '' }}
+      RIMEFLOW_ARCHS: "arm64 x86_64"
     defaults:
       run:
         working-directory: clients/macos
@@ -142,75 +143,111 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          bash scripts/verify-macos-app.sh \
-            "clients/macos/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app" \
-            "${RIMEFLOW_BUNDLE_ID}"
+          if [[ "${RIMEFLOW_BUILD}" == "1" ]]; then
+            for arch in arm64 x86_64; do
+              MACOS_REQUIRED_ARCHS="${arch}" bash scripts/verify-macos-app.sh \
+                "clients/macos/build/${arch}/Build/Products/Release/${RIMEFLOW_APP_NAME}.app" \
+                "${RIMEFLOW_BUNDLE_ID}"
+            done
+          else
+            bash scripts/verify-macos-app.sh \
+              "clients/macos/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app" \
+              "${RIMEFLOW_BUNDLE_ID}"
+          fi
 
       - name: Validate bundled rime-ice profile
         if: inputs.rimeflow_build
         working-directory: .
         run: |
           set -euo pipefail
-          app="clients/macos/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
-          bash scripts/validate-rime-profile.sh \
-            --deployer "${app}/Contents/MacOS/rime_deployer" \
-            --shared-dir "${app}/Contents/SharedSupport" \
-            --mode none \
-            --expect rime_ice \
-            --expect rimeflow_t9
+          host_arch="$(uname -m)"
+          validator="clients/macos/build/${host_arch}/Build/Products/Release/${RIMEFLOW_APP_NAME}.app/Contents/MacOS/rime_deployer"
+          for arch in arm64 x86_64; do
+            app="clients/macos/build/${arch}/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
+            bash scripts/validate-rime-profile.sh \
+              --deployer "${validator}" \
+              --shared-dir "${app}/Contents/SharedSupport" \
+              --mode none \
+              --expect rime_ice \
+              --expect rimeflow_t9
+          done
 
       - name: Verify stable self-signed app signature
         if: steps.signing.outputs.enabled == 'true'
         run: |
           set -euo pipefail
-          app="${PWD}/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
-          codesign --verify --deep --strict --verbose=2 "${app}"
-          details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
-          printf '%s\n' "${details}"
-          printf '%s\n' "${details}" | grep -Fqx "Authority=${RIMEFLOW_MACOS_SIGNING_NAME}"
-          if printf '%s\n' "${details}" | grep -q "flags=.*adhoc"; then
-            echo "::error::Squirrel.app fell back to an ad-hoc signature."
-            exit 1
-          fi
-          requirement="$(codesign -d -r- "${app}" 2>&1)"
-          printf '%s\n' "${requirement}"
-          if [[ "${requirement}" != *"certificate leaf"* ]]; then
-            echo "::error::Squirrel.app designated requirement is not certificate-bound."
-            exit 1
+          if [[ "${RIMEFLOW_BUILD}" == "1" ]]; then
+            apps=(
+              "${PWD}/build/arm64/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
+              "${PWD}/build/x86_64/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
+            )
+          else
+            apps=("${PWD}/build/Build/Products/Release/${RIMEFLOW_APP_NAME}.app")
           fi
           expected_leaf="certificate leaf = H\"${RIMEFLOW_MACOS_SIGNING_CERT_SHA1}\""
-          if [[ "${requirement}" != *"${expected_leaf}"* ]]; then
-            echo "::error::Squirrel.app certificate leaf does not match the pinned RimeFlow signing certificate."
-            exit 1
-          fi
-          sync_core="${app}/Contents/Frameworks/librimeflow_sync_core.dylib"
-          if [[ -f "${sync_core}" ]]; then
-            codesign --verify --strict --verbose=2 "${sync_core}"
-            core_details="$(codesign -dv --verbose=4 "${sync_core}" 2>&1)"
-            printf '%s\n' "${core_details}"
-            printf '%s\n' "${core_details}" | grep -Fqx "Authority=${RIMEFLOW_MACOS_SIGNING_NAME}"
-            if printf '%s\n' "${core_details}" | grep -q "flags=.*adhoc"; then
-              echo "::error::librimeflow_sync_core.dylib fell back to an ad-hoc signature."
+          for app in "${apps[@]}"; do
+            echo "Verifying signature: ${app}"
+            codesign --verify --deep --strict --verbose=2 "${app}"
+            details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
+            printf '%s\n' "${details}"
+            printf '%s\n' "${details}" | grep -Fqx "Authority=${RIMEFLOW_MACOS_SIGNING_NAME}"
+            if printf '%s\n' "${details}" | grep -q "flags=.*adhoc"; then
+              echo "::error::${RIMEFLOW_APP_NAME}.app fell back to an ad-hoc signature."
               exit 1
             fi
-            core_requirement="$(codesign -d -r- "${sync_core}" 2>&1)"
-            if [[ "${core_requirement}" != *"${expected_leaf}"* ]]; then
-              echo "::error::librimeflow_sync_core.dylib certificate leaf does not match the pinned RimeFlow signing certificate."
+            requirement="$(codesign -d -r- "${app}" 2>&1)"
+            printf '%s\n' "${requirement}"
+            if [[ "${requirement}" != *"certificate leaf"* ]]; then
+              echo "::error::${RIMEFLOW_APP_NAME}.app designated requirement is not certificate-bound."
               exit 1
             fi
-          fi
+            if [[ "${requirement}" != *"${expected_leaf}"* ]]; then
+              echo "::error::${RIMEFLOW_APP_NAME}.app certificate leaf does not match the pinned RimeFlow signing certificate."
+              exit 1
+            fi
+            sync_core="${app}/Contents/Frameworks/librimeflow_sync_core.dylib"
+            if [[ -f "${sync_core}" ]]; then
+              codesign --verify --strict --verbose=2 "${sync_core}"
+              core_details="$(codesign -dv --verbose=4 "${sync_core}" 2>&1)"
+              printf '%s\n' "${core_details}"
+              printf '%s\n' "${core_details}" | grep -Fqx "Authority=${RIMEFLOW_MACOS_SIGNING_NAME}"
+              if printf '%s\n' "${core_details}" | grep -q "flags=.*adhoc"; then
+                echo "::error::librimeflow_sync_core.dylib fell back to an ad-hoc signature."
+                exit 1
+              fi
+              core_requirement="$(codesign -d -r- "${sync_core}" 2>&1)"
+              if [[ "${core_requirement}" != *"${expected_leaf}"* ]]; then
+                echo "::error::librimeflow_sync_core.dylib certificate leaf does not match the pinned RimeFlow signing certificate."
+                exit 1
+              fi
+            fi
+          done
 
       - name: Verify RimeFlow checksum and Sparkle appcast signature
         if: inputs.rimeflow_build && steps.signing.outputs.enabled == 'true'
         run: |
           set -euo pipefail
-          test -s package/appcast.xml
-          signature="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' package/appcast.xml)"
-          test -n "${signature}"
-          cd package
-          shasum -a 256 -c RimeFlow-*.pkg.sha256
-          cd ..
-          ./package/sign_update --verify --ed-key-file "${RIMEFLOW_SPARKLE_EDDSA_KEY_FILE}" package/RimeFlow-*.pkg "${signature}"
+          for arch in arm64 x86_64; do
+            app="build/${arch}/Build/Products/Release/${RIMEFLOW_APP_NAME}.app"
+            version="$(plutil -extract CFBundleVersion raw -o - "${app}/Contents/Info.plist")"
+            appcast="package/appcast-${arch}.xml"
+            test -s "${appcast}"
+            pkgs=(package/"${RIMEFLOW_APP_NAME}"-*-"${arch}".pkg)
+            if [[ ${#pkgs[@]} -ne 1 || ! -f "${pkgs[0]}" ]]; then
+              echo "::error::expected exactly one ${RIMEFLOW_APP_NAME}-*-${arch}.pkg package"
+              exit 1
+            fi
+            pkg="${pkgs[0]}"
+            node "${GITHUB_WORKSPACE}/scripts/signing/verify-sparkle-appcast.mjs" \
+              --appcast "${appcast}" \
+              --package "${pkg}" \
+              --sha256-file "${pkg}.sha256" \
+              --info-plist "${app}/Contents/Info.plist" \
+              --expected-version "${version}" \
+              --expected-arch "${arch}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --tag "v${version}"
+          done
 
       - name: Upload macOS installer artifact
         uses: actions/upload-artifact@v7
@@ -220,7 +257,7 @@ jobs:
           path: |
             clients/macos/package/${{ env.RIMEFLOW_APP_NAME }}-*.pkg
             clients/macos/package/${{ env.RIMEFLOW_APP_NAME }}-*.pkg.sha256
-            clients/macos/package/appcast.xml
+            clients/macos/package/appcast*.xml
 
       - name: Clean up macOS signing material
         if: always() && steps.signing.outputs.enabled == 'true'

@@ -9,7 +9,7 @@ fi
 
 app="$1"
 expected_bundle_id="${2:-im.rime.inputmethod.Squirrel}"
-expected_archs="${MACOS_REQUIRED_ARCHS:-arm64 x86_64}"
+expected_archs="${MACOS_REQUIRED_ARCHS:-}"
 
 if [[ ! -d "${app}" || "${app}" != *.app ]]; then
   echo "error: application bundle not found: ${app}" >&2
@@ -48,12 +48,6 @@ if [[ -n "${expected_connection}" ]]; then
   fi
 fi
 if [[ "${bundle_id}" == "io.github.tianwening.inputmethod.RimeFlow" ]]; then
-  expected_feed="https://github.com/tianwening/rimeflow/releases/latest/download/appcast.xml"
-  feed_url="$(plutil -extract SUFeedURL raw -o - "${plist}" 2>/dev/null || true)"
-  if [[ "${feed_url}" != "${expected_feed}" ]]; then
-    echo "error: RimeFlow SUFeedURL mismatch: got ${feed_url}, expected ${expected_feed}" >&2
-    exit 1
-  fi
   public_key="$(plutil -extract SUPublicEDKey raw -o - "${plist}" 2>/dev/null || true)"
   if [[ -z "${public_key}" || "${public_key}" == *"{{"* ]]; then
     echo "error: RimeFlow SUPublicEDKey is missing or unresolved" >&2
@@ -86,13 +80,64 @@ if [[ ! -x "${executable}" ]]; then
   exit 1
 fi
 
-archs="$(lipo -archs "${executable}")"
+executable_archs="$(lipo -archs "${executable}" 2>/dev/null | xargs)"
+if [[ "${bundle_id}" == "io.github.tianwening.inputmethod.RimeFlow" ]]; then
+  if [[ -z "${expected_archs}" ]]; then
+    expected_archs="${executable_archs}"
+  fi
+  read -r -a arch_list <<< "${expected_archs}"
+  if [[ ${#arch_list[@]} -ne 1 ]]; then
+    echo "error: RimeFlow build must contain exactly one architecture (found: ${expected_archs})" >&2
+    exit 1
+  fi
+
+  feed_base="${RIMEFLOW_MACOS_FEED_BASE:-https://github.com/tianwening/rimeflow/releases/latest/download}"
+  feed_base="${feed_base%/}"
+  expected_feed="${feed_base}/appcast-${expected_archs}.xml"
+  feed_url="$(plutil -extract SUFeedURL raw -o - "${plist}" 2>/dev/null || true)"
+  if [[ "${feed_url}" != "${expected_feed}" ]]; then
+    echo "error: RimeFlow SUFeedURL mismatch: got ${feed_url}, expected ${expected_feed}" >&2
+    exit 1
+  fi
+else
+  if [[ -z "${expected_archs}" ]]; then
+    expected_archs="arm64 x86_64"
+  fi
+fi
+
+archs="${executable_archs}"
 for required_arch in ${expected_archs}; do
   if [[ " ${archs} " != *" ${required_arch} "* ]]; then
     echo "error: missing ${required_arch} slice in ${executable} (found: ${archs})" >&2
     exit 1
   fi
 done
+
+mach_o_count=0
+while IFS= read -r -d '' binary; do
+  if [[ -L "${binary}" ]]; then
+    continue
+  fi
+  if ! file -b "${binary}" 2>/dev/null | grep -Fq "Mach-O"; then
+    continue
+  fi
+  mach_o_count=$((mach_o_count + 1))
+  binary_archs="$(lipo -archs "${binary}" 2>/dev/null | xargs)"
+  for required_arch in ${expected_archs}; do
+    if [[ " ${binary_archs} " != *" ${required_arch} "* ]]; then
+      echo "error: missing ${required_arch} slice in ${binary} (found: ${binary_archs})" >&2
+      exit 1
+    fi
+  done
+  if [[ "${bundle_id}" == "io.github.tianwening.inputmethod.RimeFlow" && "${binary_archs}" != "${expected_archs}" ]]; then
+    echo "error: non-single-architecture Mach-O in RimeFlow bundle: ${binary} (found: ${binary_archs}, expected: ${expected_archs})" >&2
+    exit 1
+  fi
+done < <(find "${app}" -type f -print0)
+if [[ "${mach_o_count}" -eq 0 ]]; then
+  echo "error: no Mach-O binaries found in ${app}" >&2
+  exit 1
+fi
 
 if ! otool -L "${executable}" | grep -Fq \
   "librime.1.dylib (compatibility version 1.0.0, current version 1.19.0)"; then
