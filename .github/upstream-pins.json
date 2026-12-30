@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "recorded_on": "2026-12-30",
+  "recorded_on": "2026-12-31",
   "clients": [
     {
       "id": "windows",
@@ -11,7 +11,7 @@
       "upstream_url": "https://github.com/rime/weasel.git",
       "ref": "0.18.0",
       "base_commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
-      "commit": "9e1ec5ab84d8ae3d4052154d71f29c7502eb1e2b",
+      "commit": "7094b6ad23da0f16c6094205fc6ef4e507468752",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
@@ -25,7 +25,7 @@
       "upstream_url": "https://github.com/rime/squirrel.git",
       "ref": "1.1.2",
       "base_commit": "876adebaf2f612951dcdca8a591de65401222b9a",
-      "commit": "8fafa2801b94de1755392d2bcb1ad8c674fcc325",
+      "commit": "8f46511e710beb46356a4f439474550c8b8db661",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
