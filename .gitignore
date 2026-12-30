@@ -12,6 +12,7 @@
 /server/dist/
 /server/node_modules/
 /server/data/
+/data/
 
 # Local environment and runtime data
 .env
