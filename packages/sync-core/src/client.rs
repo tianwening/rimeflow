@@ -18,6 +18,9 @@ use crate::state::SyncPhase;
 
 pub const MAX_CLIPBOARD_TEXT_BYTES: usize = 64 * 1024;
 pub const DEFAULT_DEDUP_CAPACITY: usize = 512;
+pub const PERSISTED_DEDUP_CAPACITY: usize = 128;
+pub const MAX_OUTBOX_CAPACITY: usize = 64;
+pub const PENDING_BATCH_LIMIT: u32 = 100;
 pub const DEFAULT_LOCAL_DEBOUNCE_MS: i64 = 1_500;
 pub const DEFAULT_REMOTE_IGNORE_TTL_MS: i64 = 10_000;
 pub const MAX_RECONNECT_DELAY_MS: u64 = 60_000;
@@ -368,6 +371,12 @@ pub struct ClientState {
     pub sync_clipboard: bool,
     #[serde(default)]
     pub auto_write: bool,
+    #[serde(default)]
+    pub last_clipboard_at_unix_ms: i64,
+    #[serde(default)]
+    pub recent_message_ids: Vec<String>,
+    #[serde(default)]
+    pub pending_outbox: Vec<OutboxItem>,
 }
 
 fn default_group_epoch() -> u64 {
@@ -391,6 +400,9 @@ impl Default for ClientState {
             group_epoch: 1,
             sync_clipboard: true,
             auto_write: false,
+            last_clipboard_at_unix_ms: 0,
+            recent_message_ids: Vec::new(),
+            pending_outbox: Vec::new(),
         }
     }
 }
@@ -411,8 +423,44 @@ impl fmt::Debug for ClientState {
             .field("group_epoch", &self.group_epoch)
             .field("sync_clipboard", &self.sync_clipboard)
             .field("auto_write", &self.auto_write)
+            .field("last_clipboard_at_unix_ms", &self.last_clipboard_at_unix_ms)
+            .field("recent_message_id_count", &self.recent_message_ids.len())
+            .field("pending_outbox_count", &self.pending_outbox.len())
             .finish()
     }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutboxItem {
+    pub message_id: String,
+    pub queued_at_unix_ms: i64,
+    pub envelope: Envelope,
+}
+
+impl fmt::Debug for OutboxItem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OutboxItem")
+            .field("message_id", &self.message_id)
+            .field("queued_at_unix_ms", &self.queued_at_unix_ms)
+            .field("recipient_device_id", &self.envelope.recipient_device_id)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutboxRequest {
+    pub message_id: String,
+    pub request: HttpRequest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutboxAckOutcome {
+    pub removed: bool,
+    pub retryable: bool,
+    pub status: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -466,6 +514,7 @@ pub struct ClientStatus {
     pub sync_clipboard: bool,
     pub auto_write: bool,
     pub ws_url: Option<String>,
+    pub pending_outbox_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -648,6 +697,9 @@ pub struct SyncClient {
     dedup: MessageDedup,
     ignore_remote: Option<(String, i64)>,
     last_local: Option<(String, i64)>,
+    pending_catchup_in_flight: bool,
+    deferred_ack_sequence: Option<u64>,
+    last_pending_page_after: Option<u64>,
 }
 
 impl SyncClient {
@@ -656,15 +708,42 @@ impl SyncClient {
         if !normalized.server_url.is_empty() {
             normalized.server_url = normalize_server_url(&normalized.server_url)?;
         }
+        let mut dedup = MessageDedup::new(DEFAULT_DEDUP_CAPACITY);
+        if normalized.recent_message_ids.len() > PERSISTED_DEDUP_CAPACITY {
+            let drain_count = normalized.recent_message_ids.len() - PERSISTED_DEDUP_CAPACITY;
+            normalized.recent_message_ids.drain(0..drain_count);
+        }
+        if normalized.pending_outbox.len() > MAX_OUTBOX_CAPACITY {
+            let drain_count = normalized.pending_outbox.len() - MAX_OUTBOX_CAPACITY;
+            normalized.pending_outbox.drain(0..drain_count);
+        }
+        for message_id in &normalized.recent_message_ids {
+            dedup.record(message_id.clone());
+        }
         Ok(Self {
             state: normalized,
             phase: SyncPhase::Stopped,
             fatal_auth_error: false,
             reconnect_attempt: 0,
-            dedup: MessageDedup::new(DEFAULT_DEDUP_CAPACITY),
+            dedup,
             ignore_remote: None,
             last_local: None,
+            pending_catchup_in_flight: false,
+            deferred_ack_sequence: None,
+            last_pending_page_after: None,
         })
+    }
+
+    fn record_dedup(&mut self, message_id: String) -> bool {
+        if !self.dedup.record(message_id.clone()) {
+            return false;
+        }
+        self.state.recent_message_ids.push(message_id);
+        if self.state.recent_message_ids.len() > PERSISTED_DEDUP_CAPACITY {
+            let drain_count = self.state.recent_message_ids.len() - PERSISTED_DEDUP_CAPACITY;
+            self.state.recent_message_ids.drain(0..drain_count);
+        }
+        true
     }
 
     pub fn state(&self) -> &ClientState {
@@ -699,6 +778,7 @@ impl SyncClient {
             sync_clipboard: self.state.sync_clipboard,
             auto_write: self.state.auto_write,
             ws_url,
+            pending_outbox_count: self.state.pending_outbox.len(),
         }
     }
 
@@ -724,6 +804,9 @@ impl SyncClient {
 
     pub fn stop(&mut self) {
         self.phase = SyncPhase::Stopped;
+        self.pending_catchup_in_flight = false;
+        self.deferred_ack_sequence = None;
+        self.last_pending_page_after = None;
     }
 
     pub fn clear_auth_failure(&mut self) {
@@ -855,6 +938,10 @@ impl SyncClient {
         self.state.group_id = group_id;
         self.state.cursor = 0;
         self.state.group_epoch = 1;
+        self.state.last_clipboard_at_unix_ms = 0;
+        self.state.recent_message_ids.clear();
+        self.state.pending_outbox.clear();
+        self.dedup = MessageDedup::new(DEFAULT_DEDUP_CAPACITY);
         self.fatal_auth_error = false;
         self.reconnect_attempt = 0;
         self.phase = SyncPhase::Disconnected;
@@ -1013,6 +1100,10 @@ impl SyncClient {
                 }
                 if self.state.group_id != group_id {
                     self.state.peers.clear();
+                    self.state.last_clipboard_at_unix_ms = 0;
+                    self.state.recent_message_ids.clear();
+                    self.state.pending_outbox.clear();
+                    self.dedup = MessageDedup::new(DEFAULT_DEDUP_CAPACITY);
                 }
                 self.state.group_owner = Some(verified.inviter.clone());
                 self.state.group_id = group_id.clone();
@@ -1245,6 +1336,10 @@ impl SyncClient {
             }
         }
         self.last_local = Some((text.to_owned(), now_unix_ms));
+        if now_unix_ms > 0 {
+            self.state.last_clipboard_at_unix_ms =
+                self.state.last_clipboard_at_unix_ms.max(now_unix_ms);
+        }
         false
     }
 
@@ -1287,6 +1382,163 @@ impl SyncClient {
         let plaintext = serde_json::to_vec(&payload)
             .map_err(|_| ClientError::InvalidState("failed to serialize clipboard payload"))?;
         self.prepare_envelope_requests(MessageKind::Clipboard, &plaintext, now_unix_ms, 0)
+    }
+
+    pub fn queue_clipboard_send(
+        &mut self,
+        text: &str,
+        now_unix_ms: i64,
+        source_app: Option<String>,
+    ) -> Result<Vec<OutboxRequest>, ClientError> {
+        let envelopes = self.prepare_clipboard_envelopes(text, now_unix_ms, source_app)?;
+        let mut out = Vec::with_capacity(envelopes.len());
+        for envelope in envelopes {
+            let message_id = envelope.message_id.clone();
+            if !self
+                .state
+                .pending_outbox
+                .iter()
+                .any(|item| item.message_id == message_id)
+            {
+                self.state.pending_outbox.push(OutboxItem {
+                    message_id: message_id.clone(),
+                    queued_at_unix_ms: now_unix_ms,
+                    envelope: envelope.clone(),
+                });
+            }
+            let body = serde_json::to_value(&envelope)
+                .map_err(|_| ClientError::InvalidState("failed to serialize envelope"))?;
+            let request = self.build_request(
+                HttpMethod::Post,
+                "/api/v1/messages".to_owned(),
+                true,
+                Some(&body),
+            )?;
+            out.push(OutboxRequest {
+                message_id,
+                request,
+            });
+        }
+        if self.state.pending_outbox.len() > MAX_OUTBOX_CAPACITY {
+            let drain_count = self.state.pending_outbox.len() - MAX_OUTBOX_CAPACITY;
+            self.state.pending_outbox.drain(0..drain_count);
+        }
+        Ok(out)
+    }
+
+    pub fn prepare_outbox_flush(&self) -> Result<Vec<OutboxRequest>, ClientError> {
+        if self.fatal_auth_error {
+            return Err(ClientError::AuthRevoked("device_revoked".to_owned()));
+        }
+        if self.state.pending_outbox.is_empty() {
+            return Ok(Vec::new());
+        }
+        let _ = self.require_token()?;
+        let _ = self.require_server_url()?;
+        let mut out = Vec::with_capacity(self.state.pending_outbox.len());
+        for item in &self.state.pending_outbox {
+            let body = serde_json::to_value(&item.envelope)
+                .map_err(|_| ClientError::InvalidState("failed to serialize envelope"))?;
+            let request = self.build_request(
+                HttpMethod::Post,
+                "/api/v1/messages".to_owned(),
+                true,
+                Some(&body),
+            )?;
+            out.push(OutboxRequest {
+                message_id: item.message_id.clone(),
+                request,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn apply_outbox_response(
+        &mut self,
+        message_id: &str,
+        response: &HttpResponse,
+    ) -> Result<OutboxAckOutcome, ClientError> {
+        if (200..300).contains(&response.status) {
+            let before = self.state.pending_outbox.len();
+            self.state
+                .pending_outbox
+                .retain(|item| item.message_id != message_id);
+            return Ok(OutboxAckOutcome {
+                removed: self.state.pending_outbox.len() < before,
+                retryable: false,
+                status: response.status,
+                error: None,
+            });
+        }
+        let code = response.error_code();
+        self.handle_http_error(response.status, &code);
+        if is_auth_error(response.status, &code) {
+            return Err(ClientError::AuthRevoked(code));
+        }
+        if response.status == 429 || response.status >= 500 {
+            return Ok(OutboxAckOutcome {
+                removed: false,
+                retryable: true,
+                status: response.status,
+                error: Some(code),
+            });
+        }
+        let before = self.state.pending_outbox.len();
+        self.state
+            .pending_outbox
+            .retain(|item| item.message_id != message_id);
+        Ok(OutboxAckOutcome {
+            removed: self.state.pending_outbox.len() < before,
+            retryable: false,
+            status: response.status,
+            error: Some(code),
+        })
+    }
+
+    fn prepare_clipboard_envelopes(
+        &mut self,
+        text: &str,
+        now_unix_ms: i64,
+        source_app: Option<String>,
+    ) -> Result<Vec<Envelope>, ClientError> {
+        if self.fatal_auth_error {
+            return Err(ClientError::AuthRevoked("device_revoked".to_owned()));
+        }
+        if !self.state.sync_clipboard {
+            return Ok(Vec::new());
+        }
+        let _ = self.require_identity()?;
+        let _ = self.require_token()?;
+        if self.state.group_id.is_empty() {
+            return Err(ClientError::NotConfigured("missing group_id"));
+        }
+        if self.active_recipient_peers()?.is_empty() {
+            return Err(ClientError::NoActivePeers);
+        }
+        let payload = build_clipboard_payload(text, now_unix_ms, source_app)?;
+        if self.should_suppress_local_clipboard(text, now_unix_ms) {
+            return Ok(Vec::new());
+        }
+        let plaintext = serde_json::to_vec(&payload)
+            .map_err(|_| ClientError::InvalidState("failed to serialize clipboard payload"))?;
+        let identity = self.require_identity()?;
+        let recipients = self.active_recipient_peers()?;
+        let mut envelopes = Vec::with_capacity(recipients.len());
+        for peer in recipients {
+            let envelope = crypto::seal_envelope(
+                identity,
+                &peer.to_peer_public(),
+                &SealParams {
+                    kind: MessageKind::Clipboard,
+                    group_id: &self.state.group_id,
+                    plaintext: &plaintext,
+                    now_unix_ms,
+                    ttl_ms: 0,
+                },
+            )?;
+            envelopes.push(envelope);
+        }
+        Ok(envelopes)
     }
 
     fn prepare_envelope_requests(
@@ -1415,6 +1667,9 @@ impl SyncClient {
     }
 
     pub fn on_ws_disconnected(&mut self) -> Option<u64> {
+        self.pending_catchup_in_flight = false;
+        self.deferred_ack_sequence = None;
+        self.last_pending_page_after = None;
         if self.fatal_auth_error || self.phase == SyncPhase::Stopped {
             return None;
         }
@@ -1440,8 +1695,14 @@ impl SyncClient {
                 if let Some(epoch) = frame.get("group_epoch").and_then(Value::as_u64) {
                     self.state.group_epoch = self.state.group_epoch.max(epoch);
                 }
+                self.deferred_ack_sequence = None;
+                self.last_pending_page_after = None;
+                self.pending_catchup_in_flight = frame
+                    .get("latest_sequence")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|latest| latest > self.state.cursor);
                 vec![WsAction::SendFrame {
-                    json: self.ws_pending_frame(self.state.cursor, 100),
+                    json: self.ws_pending_frame(self.state.cursor, PENDING_BATCH_LIMIT),
                 }]
             }
             "message" => {
@@ -1454,12 +1715,21 @@ impl SyncClient {
                 };
                 let mut actions =
                     self.process_incoming_envelope(sequence, envelope_value, now_unix_ms);
-                let already_acked = actions
-                    .iter()
-                    .any(|action| matches!(action, WsAction::Ack { .. }));
                 let needs_refresh = actions
                     .iter()
                     .any(|action| matches!(action, WsAction::RefreshPeers));
+                if self.pending_catchup_in_flight && sequence > self.state.cursor && !needs_refresh
+                {
+                    actions.retain(|action| !matches!(action, WsAction::Ack { .. }));
+                    self.deferred_ack_sequence = Some(
+                        self.deferred_ack_sequence
+                            .map_or(sequence, |prev| prev.max(sequence)),
+                    );
+                    return actions;
+                }
+                let already_acked = actions
+                    .iter()
+                    .any(|action| matches!(action, WsAction::Ack { .. }));
                 if sequence > self.state.cursor && !needs_refresh && !already_acked {
                     actions.push(WsAction::Ack {
                         server_sequence: sequence,
@@ -1471,6 +1741,7 @@ impl SyncClient {
                 let Some(messages) = frame.get("messages").and_then(Value::as_array) else {
                     return Vec::new();
                 };
+                let latest_sequence = frame.get("latest_sequence").and_then(Value::as_u64);
                 let mut items: Vec<(u64, &Value)> = messages
                     .iter()
                     .filter_map(|item| {
@@ -1480,9 +1751,11 @@ impl SyncClient {
                     })
                     .collect();
                 items.sort_by_key(|(sequence, _)| *sequence);
+                let item_count = items.len();
 
                 let mut actions = Vec::new();
                 let mut max_sequence = self.state.cursor;
+                let mut batch_max_sequence = 0_u64;
                 let mut missing_peer = false;
                 for (sequence, envelope_value) in items {
                     let item_actions =
@@ -1501,11 +1774,39 @@ impl SyncClient {
                             .filter(|action| !matches!(action, WsAction::Ack { .. })),
                     );
                     max_sequence = max_sequence.max(sequence);
+                    batch_max_sequence = batch_max_sequence.max(sequence);
                 }
-                if !missing_peer && max_sequence > self.state.cursor {
-                    actions.push(WsAction::Ack {
-                        server_sequence: max_sequence,
-                    });
+                if !missing_peer {
+                    let has_more = item_count >= PENDING_BATCH_LIMIT as usize
+                        && latest_sequence.map_or(true, |latest| latest > batch_max_sequence);
+                    let made_progress = batch_max_sequence > 0
+                        && self
+                            .last_pending_page_after
+                            .map_or(true, |prev| batch_max_sequence > prev);
+                    if has_more && made_progress {
+                        self.pending_catchup_in_flight = true;
+                        self.last_pending_page_after = Some(batch_max_sequence);
+                        if batch_max_sequence > self.state.cursor {
+                            actions.push(WsAction::Ack {
+                                server_sequence: batch_max_sequence,
+                            });
+                        }
+                        actions.push(WsAction::SendFrame {
+                            json: self.ws_pending_frame(batch_max_sequence, PENDING_BATCH_LIMIT),
+                        });
+                    } else {
+                        self.pending_catchup_in_flight = false;
+                        self.last_pending_page_after = None;
+                        let ack_target = match self.deferred_ack_sequence.take() {
+                            Some(deferred) => max_sequence.max(deferred),
+                            None => max_sequence,
+                        };
+                        if ack_target > self.state.cursor {
+                            actions.push(WsAction::Ack {
+                                server_sequence: ack_target,
+                            });
+                        }
+                    }
                 }
                 actions
             }
@@ -1616,7 +1917,7 @@ impl SyncClient {
             return vec![WsAction::RefreshPeers];
         };
         if !sender.is_active() || !self.is_peer_trusted(&sender) {
-            self.dedup.record(envelope.message_id);
+            self.record_dedup(envelope.message_id);
             return vec![WsAction::ServerError {
                 code: "untrusted_peer".to_owned(),
             }];
@@ -1627,13 +1928,13 @@ impl SyncClient {
         let plaintext = match crypto::open_envelope(identity, &sender.to_peer_public(), &envelope) {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.dedup.record(envelope.message_id);
+                self.record_dedup(envelope.message_id);
                 return vec![WsAction::ServerError {
                     code: error.as_code().to_owned(),
                 }];
             }
         };
-        self.dedup.record(envelope.message_id.clone());
+        self.record_dedup(envelope.message_id.clone());
         if envelope.kind != MessageKind::Clipboard {
             return Vec::new();
         }
@@ -1643,9 +1944,18 @@ impl SyncClient {
         if payload.text.is_empty() {
             return Vec::new();
         }
-        let should_auto_write = self.state.auto_write;
+        let is_stale = payload.copied_at_unix_ms > 0
+            && self.state.last_clipboard_at_unix_ms > 0
+            && payload.copied_at_unix_ms < self.state.last_clipboard_at_unix_ms;
+        let should_auto_write = self.state.auto_write && !is_stale;
         if should_auto_write {
             self.record_remote_write(&payload.text, now_unix_ms);
+            if payload.copied_at_unix_ms > 0 {
+                self.state.last_clipboard_at_unix_ms = self
+                    .state
+                    .last_clipboard_at_unix_ms
+                    .max(payload.copied_at_unix_ms);
+            }
         }
         let sender_display_name = if sender.display_name.trim().is_empty() {
             sender.device_id.clone()
@@ -1911,6 +2221,9 @@ mod tests {
             group_epoch: 1,
             sync_clipboard: true,
             auto_write: true,
+            last_clipboard_at_unix_ms: 0,
+            recent_message_ids: Vec::new(),
+            pending_outbox: Vec::new(),
         })
         .expect("alice client");
         let bob = SyncClient::new(ClientState {
@@ -1924,6 +2237,9 @@ mod tests {
             group_epoch: 1,
             sync_clipboard: true,
             auto_write: true,
+            last_clipboard_at_unix_ms: 0,
+            recent_message_ids: Vec::new(),
+            pending_outbox: Vec::new(),
         })
         .expect("bob client");
         (alice, bob)
@@ -1994,6 +2310,9 @@ mod tests {
             group_epoch: 1,
             sync_clipboard: true,
             auto_write: false,
+            last_clipboard_at_unix_ms: 0,
+            recent_message_ids: Vec::new(),
+            pending_outbox: Vec::new(),
         })
         .expect("win");
         let mut android = SyncClient::new(ClientState {
@@ -2007,6 +2326,9 @@ mod tests {
             group_epoch: 1,
             sync_clipboard: true,
             auto_write: false,
+            last_clipboard_at_unix_ms: 0,
+            recent_message_ids: Vec::new(),
+            pending_outbox: Vec::new(),
         })
         .expect("android");
 
@@ -2301,6 +2623,9 @@ mod tests {
                 group_epoch: 1,
                 sync_clipboard: true,
                 auto_write: false,
+                last_clipboard_at_unix_ms: 0,
+                recent_message_ids: Vec::new(),
+                pending_outbox: Vec::new(),
             },
             transport,
         )
@@ -2352,5 +2677,334 @@ mod tests {
         .to_string();
         bob.handle_ws_frame(&acked, 3_200);
         assert_eq!(bob.state().cursor, 10);
+    }
+
+    #[test]
+    fn stale_remote_message_preserves_history_without_overwriting_newer_local_copy() {
+        let (mut alice, mut bob) = test_client_pair();
+        let old_req = alice
+            .prepare_clipboard_send("OLD-REMOTE", 1_000, None)
+            .expect("alice seal old");
+        let old_env: Value =
+            serde_json::from_str(old_req[0].body.as_deref().expect("old body")).expect("old json");
+
+        let _ = bob
+            .prepare_clipboard_send("NEW-LOCAL", 2_000, None)
+            .expect("bob local copy");
+
+        let frame = json!({
+            "type": "message",
+            "server_sequence": 1,
+            "envelope": old_env,
+        })
+        .to_string();
+        let actions = bob.handle_ws_frame(&frame, 3_000);
+        let item = actions
+            .iter()
+            .find_map(|action| match action {
+                WsAction::EmitClipboard(item) => Some(item),
+                _ => None,
+            })
+            .expect("old remote still enters history");
+        assert_eq!(item.payload.text, "OLD-REMOTE");
+        assert!(!item.should_auto_write);
+    }
+
+    #[test]
+    fn stale_remote_message_after_newer_remote_auto_write_stays_history_only() {
+        let (mut alice, mut bob) = test_client_pair();
+        let old_req = alice
+            .prepare_clipboard_send("REMOTE-OLD", 1_500, None)
+            .expect("alice seal old");
+        let new_req = alice
+            .prepare_clipboard_send("REMOTE-NEW", 3_000, None)
+            .expect("alice seal new");
+        let old_env: Value =
+            serde_json::from_str(old_req[0].body.as_deref().expect("old body")).expect("old json");
+        let new_env: Value =
+            serde_json::from_str(new_req[0].body.as_deref().expect("new body")).expect("new json");
+
+        let first = bob.handle_ws_frame(
+            &json!({ "type": "message", "server_sequence": 2, "envelope": new_env }).to_string(),
+            3_100,
+        );
+        let first_item = first
+            .iter()
+            .find_map(|action| match action {
+                WsAction::EmitClipboard(item) => Some(item),
+                _ => None,
+            })
+            .expect("new emitted");
+        assert!(first_item.should_auto_write);
+
+        let second = bob.handle_ws_frame(
+            &json!({ "type": "message", "server_sequence": 1, "envelope": old_env }).to_string(),
+            3_200,
+        );
+        let second_item = second
+            .iter()
+            .find_map(|action| match action {
+                WsAction::EmitClipboard(item) => Some(item),
+                _ => None,
+            })
+            .expect("old still emitted to history");
+        assert_eq!(second_item.payload.text, "REMOTE-OLD");
+        assert!(!second_item.should_auto_write);
+    }
+
+    #[test]
+    fn duplicate_message_after_restart_is_suppressed() {
+        let (mut alice, mut bob) = test_client_pair();
+        let req = alice
+            .prepare_clipboard_send("hello-once", 1_000, None)
+            .expect("seal");
+        let env: Value = serde_json::from_str(req[0].body.as_deref().expect("body")).expect("json");
+        let frame = json!({
+            "type": "message",
+            "server_sequence": 5,
+            "envelope": env,
+        })
+        .to_string();
+
+        let first = bob.handle_ws_frame(&frame, 1_100);
+        assert!(first
+            .iter()
+            .any(|action| matches!(action, WsAction::EmitClipboard(_))));
+
+        let saved_json = bob.export_state_json().expect("export state");
+        let restored_state: ClientState =
+            serde_json::from_str(&saved_json).expect("deserialize state");
+        let mut restarted_bob = SyncClient::new(restored_state).expect("restart bob");
+
+        let replay = restarted_bob.handle_ws_frame(&frame, 2_000);
+        assert!(!replay
+            .iter()
+            .any(|action| matches!(action, WsAction::EmitClipboard(_))));
+        assert!(replay
+            .iter()
+            .any(|action| matches!(action, WsAction::Ack { server_sequence: 5 })));
+    }
+
+    #[test]
+    fn live_message_during_pending_catchup_defers_ack_until_pending_completes() {
+        let (mut alice, mut bob) = test_client_pair();
+        let req3 = alice.prepare_clipboard_send("m3", 1_000, None).expect("s3");
+        let req4 = alice.prepare_clipboard_send("m4", 3_000, None).expect("s4");
+        let req6 = alice.prepare_clipboard_send("m6", 5_000, None).expect("s6");
+        let env3: Value = serde_json::from_str(req3[0].body.as_deref().expect("b3")).expect("j3");
+        let env4: Value = serde_json::from_str(req4[0].body.as_deref().expect("b4")).expect("j4");
+        let env6: Value = serde_json::from_str(req6[0].body.as_deref().expect("b6")).expect("j6");
+
+        let hello = bob.handle_ws_frame(
+            &json!({
+                "type": "hello_ok",
+                "protocol_version": 1,
+                "cursor": 2,
+                "latest_sequence": 5,
+                "group_epoch": 1,
+            })
+            .to_string(),
+            5_100,
+        );
+        assert!(hello
+            .iter()
+            .any(|action| matches!(action, WsAction::SendFrame { .. })));
+
+        let live = bob.handle_ws_frame(
+            &json!({ "type": "message", "server_sequence": 6, "envelope": env6 }).to_string(),
+            5_200,
+        );
+        assert!(live
+            .iter()
+            .any(|action| matches!(action, WsAction::EmitClipboard(_))));
+        assert!(!live
+            .iter()
+            .any(|action| matches!(action, WsAction::Ack { .. })));
+
+        let pending = bob.handle_ws_frame(
+            &json!({
+                "type": "pending_result",
+                "latest_sequence": 6,
+                "messages": [
+                    { "server_sequence": 3, "envelope": env3 },
+                    { "server_sequence": 4, "envelope": env4 },
+                ]
+            })
+            .to_string(),
+            5_300,
+        );
+        let received_texts: Vec<&str> = pending
+            .iter()
+            .filter_map(|action| match action {
+                WsAction::EmitClipboard(item) => Some(item.payload.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(received_texts, vec!["m3", "m4"]);
+        assert!(pending
+            .iter()
+            .any(|action| matches!(action, WsAction::Ack { server_sequence: 6 })));
+    }
+
+    #[test]
+    fn pending_result_paginates_when_backlog_exceeds_batch_limit() {
+        let (mut alice, mut bob) = test_client_pair();
+        let mut messages = Vec::new();
+        for idx in 1..=100_u64 {
+            let req = alice
+                .prepare_clipboard_send(&format!("msg-{idx}"), 1_000 + (idx as i64) * 2_000, None)
+                .expect("seal");
+            let env: Value =
+                serde_json::from_str(req[0].body.as_deref().expect("body")).expect("json");
+            messages.push(json!({ "server_sequence": idx, "envelope": env }));
+        }
+        let frame = json!({
+            "type": "pending_result",
+            "latest_sequence": 105,
+            "messages": messages,
+        })
+        .to_string();
+        let actions = bob.handle_ws_frame(&frame, 300_000);
+        let next_pending = actions.iter().find_map(|action| match action {
+            WsAction::SendFrame { json } => {
+                let value: Value = serde_json::from_str(json).ok()?;
+                if value["type"] == "pending" {
+                    Some(value)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        });
+        let next_pending = next_pending.expect("should fetch next pending page");
+        assert_eq!(next_pending["after"], 100);
+    }
+
+    #[test]
+    fn offline_clipboard_send_persists_outbox_and_flushes_after_restart() {
+        let (mut alice, mut bob) = test_client_pair();
+        let queued = alice
+            .queue_clipboard_send("offline-copy-1", 1_000, Some("Notes".to_owned()))
+            .expect("queue offline send");
+        assert_eq!(queued.len(), 1);
+        assert_eq!(alice.status().pending_outbox_count, 1);
+
+        let exported = alice.export_state_json().expect("export state");
+        assert!(!exported.contains("offline-copy-1"));
+        let debug_out = format!("{:?}", alice.state());
+        assert!(!debug_out.contains("offline-copy-1"));
+        assert!(!debug_out.contains("tok_alice_secret"));
+
+        let restored_state: ClientState =
+            serde_json::from_str(&exported).expect("deserialize state");
+        let mut restarted_alice = SyncClient::new(restored_state).expect("restart alice");
+        assert_eq!(restarted_alice.status().pending_outbox_count, 1);
+
+        let flushed = restarted_alice
+            .prepare_outbox_flush()
+            .expect("prepare outbox flush");
+        assert_eq!(flushed.len(), 1);
+        assert_eq!(flushed[0].message_id, queued[0].message_id);
+
+        let env: Value =
+            serde_json::from_str(flushed[0].request.body.as_deref().expect("body")).expect("env");
+        let actions = bob.handle_ws_frame(
+            &json!({ "type": "message", "server_sequence": 1, "envelope": env }).to_string(),
+            2_000,
+        );
+        let emitted = actions
+            .iter()
+            .find_map(|action| match action {
+                WsAction::EmitClipboard(item) => Some(item),
+                _ => None,
+            })
+            .expect("bob received flushed message");
+        assert_eq!(emitted.payload.text, "offline-copy-1");
+
+        let acked = restarted_alice
+            .apply_outbox_response(
+                &flushed[0].message_id,
+                &HttpResponse {
+                    status: 200,
+                    body: json!({ "server_sequence": 1, "duplicate": true }).to_string(),
+                },
+            )
+            .expect("ack outbox");
+        assert!(acked.removed);
+        assert!(!acked.retryable);
+        assert_eq!(restarted_alice.status().pending_outbox_count, 0);
+        assert!(restarted_alice
+            .prepare_outbox_flush()
+            .expect("empty flush")
+            .is_empty());
+    }
+
+    #[test]
+    fn outbox_retries_on_5xx_drops_on_permanent_error_and_stops_on_revoked() {
+        let (mut alice, _) = test_client_pair();
+        let first = alice
+            .queue_clipboard_send("retry-me", 1_000, None)
+            .expect("queue 1");
+        let second = alice
+            .queue_clipboard_send("drop-me", 3_000, None)
+            .expect("queue 2");
+        assert_eq!(alice.status().pending_outbox_count, 2);
+
+        let retry = alice
+            .apply_outbox_response(
+                &first[0].message_id,
+                &HttpResponse {
+                    status: 503,
+                    body: json!({ "error": "unavailable" }).to_string(),
+                },
+            )
+            .expect("503 outcome");
+        assert!(!retry.removed);
+        assert!(retry.retryable);
+        assert_eq!(alice.status().pending_outbox_count, 2);
+
+        let dropped = alice
+            .apply_outbox_response(
+                &second[0].message_id,
+                &HttpResponse {
+                    status: 403,
+                    body: json!({ "error": "invalid_recipient" }).to_string(),
+                },
+            )
+            .expect("403 outcome");
+        assert!(dropped.removed);
+        assert!(!dropped.retryable);
+        assert_eq!(alice.status().pending_outbox_count, 1);
+
+        let revoked = alice.apply_outbox_response(
+            &first[0].message_id,
+            &HttpResponse {
+                status: 401,
+                body: json!({ "error": "device_revoked" }).to_string(),
+            },
+        );
+        assert!(matches!(revoked, Err(ClientError::AuthRevoked(_))));
+        assert!(alice.status().fatal_auth_error);
+        assert!(matches!(
+            alice.prepare_outbox_flush(),
+            Err(ClientError::AuthRevoked(_))
+        ));
+    }
+
+    #[test]
+    fn outbox_is_bounded_and_hides_secrets_in_debug() {
+        let (mut alice, _) = test_client_pair();
+        for idx in 0..(MAX_OUTBOX_CAPACITY + 5) {
+            alice
+                .queue_clipboard_send(
+                    &format!("queued-secret-{idx}"),
+                    1_000 + (idx as i64) * 2_000,
+                    None,
+                )
+                .expect("queue");
+        }
+        assert_eq!(alice.status().pending_outbox_count, MAX_OUTBOX_CAPACITY);
+        let debug_text = format!("{:?}", alice.state().pending_outbox[0]);
+        assert!(!debug_text.contains("queued-secret-"));
     }
 }

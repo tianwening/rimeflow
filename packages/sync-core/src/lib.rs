@@ -8,10 +8,11 @@ mod state;
 pub use client::{
     build_clipboard_payload, derive_ws_url, normalize_server_url, reconnect_delay_ms, ClientError,
     ClientState, ClientStatus, HttpMethod, HttpRequest, HttpResponse, HttpTransport,
-    IncomingClipboard, JoinAttempt, JoinPollOutcome, PairingRequestSummary, PeerRecord,
-    StdHttpTransport, SyncClient, SyncSession, WsAction, DEFAULT_DEDUP_CAPACITY,
-    DEFAULT_HTTP_TIMEOUT_SECS, DEFAULT_LOCAL_DEBOUNCE_MS, DEFAULT_REMOTE_IGNORE_TTL_MS,
-    MAX_CLIPBOARD_TEXT_BYTES, MAX_RECONNECT_DELAY_MS,
+    IncomingClipboard, JoinAttempt, JoinPollOutcome, OutboxAckOutcome, OutboxItem, OutboxRequest,
+    PairingRequestSummary, PeerRecord, StdHttpTransport, SyncClient, SyncSession, WsAction,
+    DEFAULT_DEDUP_CAPACITY, DEFAULT_HTTP_TIMEOUT_SECS, DEFAULT_LOCAL_DEBOUNCE_MS,
+    DEFAULT_REMOTE_IGNORE_TTL_MS, MAX_CLIPBOARD_TEXT_BYTES, MAX_OUTBOX_CAPACITY,
+    MAX_RECONNECT_DELAY_MS, PENDING_BATCH_LIMIT, PERSISTED_DEDUP_CAPACITY,
 };
 pub use crypto::{
     accept_invite, confirm_invite, create_invite, derive_device_id, envelope_associated_data,

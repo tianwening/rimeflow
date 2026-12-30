@@ -8,17 +8,19 @@ use jni::JNIEnv;
 
 use crate::ffi::{
     rimeflow_client_apply_ack, rimeflow_client_apply_devices, rimeflow_client_apply_join,
-    rimeflow_client_apply_join_status, rimeflow_client_apply_register,
-    rimeflow_client_apply_revoke, rimeflow_client_apply_sync_status, rimeflow_client_export_state,
-    rimeflow_client_free, rimeflow_client_handle_http_error, rimeflow_client_handle_ws_frame,
-    rimeflow_client_new, rimeflow_client_parse_pairing_requests, rimeflow_client_prepare_ack,
+    rimeflow_client_apply_join_status, rimeflow_client_apply_outbox_response,
+    rimeflow_client_apply_register, rimeflow_client_apply_revoke,
+    rimeflow_client_apply_sync_status, rimeflow_client_export_state, rimeflow_client_free,
+    rimeflow_client_handle_http_error, rimeflow_client_handle_ws_frame, rimeflow_client_new,
+    rimeflow_client_parse_pairing_requests, rimeflow_client_prepare_ack,
     rimeflow_client_prepare_clipboard_send, rimeflow_client_prepare_confirm_request,
     rimeflow_client_prepare_create_invite, rimeflow_client_prepare_get_invite,
     rimeflow_client_prepare_join_invite, rimeflow_client_prepare_list_devices,
-    rimeflow_client_prepare_list_pairing_requests, rimeflow_client_prepare_pending,
-    rimeflow_client_prepare_poll_join_status, rimeflow_client_prepare_register,
-    rimeflow_client_prepare_revoke_device, rimeflow_client_prepare_sync_status,
-    rimeflow_client_process_pending, rimeflow_client_record_remote_write,
+    rimeflow_client_prepare_list_pairing_requests, rimeflow_client_prepare_outbox_flush,
+    rimeflow_client_prepare_pending, rimeflow_client_prepare_poll_join_status,
+    rimeflow_client_prepare_register, rimeflow_client_prepare_revoke_device,
+    rimeflow_client_prepare_sync_status, rimeflow_client_process_pending,
+    rimeflow_client_queue_clipboard_send, rimeflow_client_record_remote_write,
     rimeflow_client_set_options, rimeflow_client_start, rimeflow_client_status,
     rimeflow_client_stop, rimeflow_client_ws_ack_frame, rimeflow_client_ws_disconnected,
     rimeflow_client_ws_pending_frame, rimeflow_client_ws_ping_frame, rimeflow_core_accept_invite,
@@ -902,6 +904,65 @@ pub extern "system" fn Java_com_osfans_trime_rimeflow_RimeFlowNative_clientApply
         let body_c = cstring(&body)?;
         Some(take_json(rimeflow_client_apply_sync_status(
             client_ptr(handle),
+            status as u16,
+            body_c.as_ptr(),
+        )))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_osfans_trime_rimeflow_RimeFlowNative_clientQueueClipboardSend(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    handle: jlong,
+    text: JString<'_>,
+    now_unix_ms: jlong,
+    source_app: JString<'_>,
+) -> jstring {
+    run_jni(&mut env, |env| {
+        let text = jstring_to_rust(env, &text)?;
+        let source_app = jstring_to_rust(env, &source_app)?;
+        let text_c = cstring(&text)?;
+        let source_c = cstring(&source_app)?;
+        Some(take_json(rimeflow_client_queue_clipboard_send(
+            client_ptr(handle),
+            text_c.as_ptr(),
+            now_unix_ms,
+            source_c.as_ptr(),
+        )))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_osfans_trime_rimeflow_RimeFlowNative_clientPrepareOutboxFlush(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    handle: jlong,
+) -> jstring {
+    run_jni(&mut env, |_env| {
+        Some(take_json(rimeflow_client_prepare_outbox_flush(
+            const_client_ptr(handle),
+        )))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_osfans_trime_rimeflow_RimeFlowNative_clientApplyOutboxResponse(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    handle: jlong,
+    message_id: JString<'_>,
+    status: jint,
+    body: JString<'_>,
+) -> jstring {
+    run_jni(&mut env, |env| {
+        let message_id = jstring_to_rust(env, &message_id)?;
+        let body = jstring_to_rust(env, &body)?;
+        let message_id_c = cstring(&message_id)?;
+        let body_c = cstring(&body)?;
+        Some(take_json(rimeflow_client_apply_outbox_response(
+            client_ptr(handle),
+            message_id_c.as_ptr(),
             status as u16,
             body_c.as_ptr(),
         )))

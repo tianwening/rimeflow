@@ -484,6 +484,50 @@ pub extern "C" fn rimeflow_client_prepare_clipboard_send(
     })
 }
 
+/// Queues an encrypted clipboard send in the persisted outbox and returns
+/// `{"ok":true,"items":[{"message_id":"...","request":{...}},...]}`.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_queue_clipboard_send(
+    client: *mut RimeFlowClient,
+    text: *const c_char,
+    now_unix_ms: i64,
+    source_app: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let text = cstr(text).ok_or(ClientError::InvalidState("clipboard text is invalid"))?;
+        let source_app = optional_cstr(source_app).map(str::to_owned);
+        let items = inner.queue_clipboard_send(text, now_unix_ms, source_app)?;
+        Ok(json!({ "ok": true, "items": items }))
+    })
+}
+
+/// Rebuilds HTTP POST requests for all queued outbox items using current auth/server state.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_outbox_flush(
+    client: *const RimeFlowClient,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let items = inner.prepare_outbox_flush()?;
+        Ok(json!({ "ok": true, "items": items }))
+    })
+}
+
+/// Applies an HTTP send result for a queued outbox item.
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_outbox_response(
+    client: *mut RimeFlowClient,
+    message_id: *const c_char,
+    status: u16,
+    body: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let message_id = cstr(message_id).ok_or(ClientError::InvalidState("missing message_id"))?;
+        let response = http_response(status, body)?;
+        let outcome = inner.apply_outbox_response(message_id, &response)?;
+        Ok(json!({ "ok": true, "outcome": outcome, "status": inner.status() }))
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn rimeflow_client_prepare_register(
     client: *mut RimeFlowClient,
@@ -1088,5 +1132,76 @@ mod tests {
         assert_eq!(status["ok"], true);
         assert_eq!(status["status"]["phase"], "stopped");
         rimeflow_client_free(client);
+    }
+
+    #[test]
+    fn client_ffi_persists_and_flushes_outbox_across_reload() {
+        let alice_keys = crypto::generate_identity("Alice", Platform::Macos).expect("alice");
+        let bob_keys = crypto::generate_identity("Bob", Platform::Android).expect("bob");
+        let bob_cert = crypto::issue_member_cert(&alice_keys, "grp_outbox", &bob_keys.to_peer(), 1)
+            .expect("cert");
+        let alice_state = CString::new(
+            json!({
+                "server_url": "http://127.0.0.1:8787",
+                "identity": alice_keys,
+                "token": "tok_alice_outbox",
+                "group_id": "grp_outbox",
+                "group_owner": alice_keys.to_peer(),
+                "peers": [
+                    {
+                        "device_id": bob_keys.device_id,
+                        "display_name": "Bob",
+                        "platform": "android",
+                        "ed25519_public_key": bob_keys.ed25519_public_key,
+                        "x25519_public_key": bob_keys.x25519_public_key,
+                        "status": "active",
+                        "member_cert": bob_cert
+                    }
+                ],
+                "sync_clipboard": true,
+                "auto_write": false
+            })
+            .to_string(),
+        )
+        .expect("state");
+
+        let alice = rimeflow_client_new(alice_state.as_ptr());
+        assert!(!alice.is_null());
+        let text = CString::new("ffi-outbox-text").expect("text");
+        let queued = take_json(rimeflow_client_queue_clipboard_send(
+            alice,
+            text.as_ptr(),
+            1_000,
+            std::ptr::null(),
+        ));
+        assert_eq!(queued["ok"], true);
+        let msg_id = queued["items"][0]["message_id"]
+            .as_str()
+            .expect("message_id")
+            .to_owned();
+
+        let exported = take_json(rimeflow_client_export_state(alice));
+        rimeflow_client_free(alice);
+
+        let reloaded_json = CString::new(exported["state"].to_string()).expect("reloaded");
+        let reloaded = rimeflow_client_new(reloaded_json.as_ptr());
+        assert!(!reloaded.is_null());
+        let flushed = take_json(rimeflow_client_prepare_outbox_flush(reloaded));
+        assert_eq!(flushed["ok"], true);
+        assert_eq!(flushed["items"].as_array().expect("items").len(), 1);
+        assert_eq!(flushed["items"][0]["message_id"], msg_id);
+
+        let msg_id_c = CString::new(msg_id).expect("id");
+        let ok_body = CString::new(r#"{"server_sequence":1}"#).expect("body");
+        let acked = take_json(rimeflow_client_apply_outbox_response(
+            reloaded,
+            msg_id_c.as_ptr(),
+            200,
+            ok_body.as_ptr(),
+        ));
+        assert_eq!(acked["ok"], true);
+        assert_eq!(acked["outcome"]["removed"], true);
+        assert_eq!(acked["status"]["pending_outbox_count"], 0);
+        rimeflow_client_free(reloaded);
     }
 }

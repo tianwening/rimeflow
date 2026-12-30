@@ -97,6 +97,17 @@ char *rimeflow_client_prepare_clipboard_send(
     const char *text,
     int64_t now_unix_ms,
     const char *source_app);
+char *rimeflow_client_queue_clipboard_send(
+    RimeFlowClient *client,
+    const char *text,
+    int64_t now_unix_ms,
+    const char *source_app);
+char *rimeflow_client_prepare_outbox_flush(const RimeFlowClient *client);
+char *rimeflow_client_apply_outbox_response(
+    RimeFlowClient *client,
+    const char *message_id,
+    uint16_t status,
+    const char *body);
 
 char *rimeflow_client_prepare_register(
     RimeFlowClient *client,
