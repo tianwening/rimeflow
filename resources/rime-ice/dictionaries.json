@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 2,
+  "schemaId": "rime_ice",
+  "dictionaryFile": "rime_ice.dict.yaml",
+  "fixedImports": [
+    {
+      "id": "8105",
+      "path": "cn_dicts/8105.dict.yaml",
+      "import": "cn_dicts/8105",
+      "order": 10
+    },
+    {
+      "id": "base",
+      "path": "cn_dicts/base.dict.yaml",
+      "import": "cn_dicts/base",
+      "order": 30
+    },
+    {
+      "id": "others",
+      "path": "cn_dicts/others.dict.yaml",
+      "import": "cn_dicts/others",
+      "order": 60
+    }
+  ],
+  "optionalItems": [
+    {
+      "id": "41448",
+      "title": "生僻字表",
+      "description": "雾凇随包提供的 Unihan 大字表，适合输入不常见汉字。",
+      "path": "cn_dicts/41448.dict.yaml",
+      "import": "cn_dicts/41448",
+      "order": 20,
+      "defaultEnabled": false
+    },
+    {
+      "id": "ext",
+      "title": "扩展词库",
+      "description": "雾凇随包提供，补充多音字和扩展词条，提高长词覆盖。",
+      "path": "cn_dicts/ext.dict.yaml",
+      "import": "cn_dicts/ext",
+      "order": 40,
+      "defaultEnabled": false
+    },
+    {
+      "id": "tencent",
+      "title": "腾讯词库",
+      "description": "雾凇随包提供，收录大量三字及以上词语，覆盖更广，部署也更慢。",
+      "path": "cn_dicts/tencent.dict.yaml",
+      "import": "cn_dicts/tencent",
+      "order": 50,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-base-chars",
+      "title": "L1 基础单字",
+      "description": "LufsX 的通用规范汉字单字与多音字层，会与雾凇基础字表重叠。",
+      "path": "rimeflow_extensions/lufsx/base_chars.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/base_chars",
+      "order": 200,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-base-core",
+      "title": "L1 核心词",
+      "description": "LufsX 的现代汉语核心词层，体积较大，会改写雾凇常用词排序。",
+      "path": "rimeflow_extensions/lufsx/base_core.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/base_core",
+      "order": 210,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-ext-common",
+      "title": "L2 通用扩展",
+      "description": "补充书面语、日常扩展词和基础学科词语。",
+      "path": "rimeflow_extensions/lufsx/ext_common.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/ext_common",
+      "order": 220,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-ext-idiom",
+      "title": "L2 成语熟语",
+      "description": "常见成语、俗语、歇后语和固定短语。",
+      "path": "rimeflow_extensions/lufsx/ext_idiom.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/ext_idiom",
+      "order": 230,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-ext-poem",
+      "title": "L2 古诗词",
+      "description": "精选古诗词名句，适合整句输入。",
+      "path": "rimeflow_extensions/lufsx/ext_poem.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/ext_poem",
+      "order": 240,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-ext-place",
+      "title": "L2 地名机构",
+      "description": "行政区划、地标、高校和常见机构名称。",
+      "path": "rimeflow_extensions/lufsx/ext_place.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/ext_place",
+      "order": 250,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-ext-person",
+      "title": "L2 人名",
+      "description": "历史人物、文学角色和常见公众人物名。",
+      "path": "rimeflow_extensions/lufsx/ext_person.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/ext_person",
+      "order": 260,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-domain-tech",
+      "title": "L3 IT 与 AI",
+      "description": "IT、计算机科学、AI 和软件工程术语。",
+      "path": "rimeflow_extensions/lufsx/domain_tech.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/domain_tech",
+      "order": 300,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-domain-finance",
+      "title": "L3 财经",
+      "description": "会计、证券、宏观经济和商法术语。",
+      "path": "rimeflow_extensions/lufsx/domain_finance.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/domain_finance",
+      "order": 310,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-domain-medical",
+      "title": "L3 医学",
+      "description": "疾病、症状、临床检验与药物术语。",
+      "path": "rimeflow_extensions/lufsx/domain_medical.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/domain_medical",
+      "order": 320,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-domain-food",
+      "title": "L3 饮食",
+      "description": "菜肴、地方小吃、食材和饮品。",
+      "path": "rimeflow_extensions/lufsx/domain_food.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/domain_food",
+      "order": 330,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-domain-animal",
+      "title": "L3 动物",
+      "description": "常见动物、水产与生物物种名称。",
+      "path": "rimeflow_extensions/lufsx/domain_animal.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/domain_animal",
+      "order": 340,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-extra-net",
+      "title": "L4 网络热词",
+      "description": "网络新词、口语热梗与流行表达，更新较活跃。",
+      "path": "rimeflow_extensions/lufsx/extra_net.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/extra_net",
+      "order": 400,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-extra-acg",
+      "title": "L4 ACG",
+      "description": "动画、漫画、游戏和东方 Project 相关词条。",
+      "path": "rimeflow_extensions/lufsx/extra_acg.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/extra_acg",
+      "order": 410,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-extra-minecraft",
+      "title": "L4 Minecraft",
+      "description": "Minecraft 物品、方块、生物和机制译名。",
+      "path": "rimeflow_extensions/lufsx/extra_minecraft.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/extra_minecraft",
+      "order": 420,
+      "defaultEnabled": false
+    },
+    {
+      "id": "lufsx-extra-emoji",
+      "title": "L4 Emoji 触发词",
+      "description": "补充主词库未覆盖的 Emoji 触发词。",
+      "path": "rimeflow_extensions/lufsx/extra_emoji.dict.yaml",
+      "import": "rimeflow_extensions/lufsx/extra_emoji",
+      "order": 430,
+      "defaultEnabled": false
+    },
+    {
+      "id": "msime-ai-ml",
+      "title": "机器学习与大模型",
+      "description": "机器学习、深度学习、大模型训练、推理与部署术语，约 600 条。",
+      "path": "rimeflow_extensions/msime/ai_ml.dict.yaml",
+      "import": "rimeflow_extensions/msime/ai_ml",
+      "order": 500,
+      "defaultEnabled": false
+    },
+    {
+      "id": "msime-programming",
+      "title": "编程开发",
+      "description": "版本控制、语言与运行时、前后端、数据库和工程实践术语，约 730 条。",
+      "path": "rimeflow_extensions/msime/programming.dict.yaml",
+      "import": "rimeflow_extensions/msime/programming",
+      "order": 510,
+      "defaultEnabled": false
+    },
+    {
+      "id": "msime-mathematics",
+      "title": "数学",
+      "description": "数学专业术语与常用符号表达，约 1,133 条。",
+      "path": "rimeflow_extensions/msime/mathematics.dict.yaml",
+      "import": "rimeflow_extensions/msime/mathematics",
+      "order": 520,
+      "defaultEnabled": false
+    },
+    {
+      "id": "msime-petroleum-engineering",
+      "title": "石油工程",
+      "description": "石油工程、油气开发和油藏数值模拟术语。",
+      "path": "rimeflow_extensions/msime/petroleum_engineering.dict.yaml",
+      "import": "rimeflow_extensions/msime/petroleum_engineering",
+      "order": 530,
+      "defaultEnabled": false
+    },
+    {
+      "id": "msime-unreal-houdini",
+      "title": "Unreal 与 Houdini",
+      "description": "Unreal Engine、Houdini 和技术美术工作流术语，约 116 条。",
+      "path": "rimeflow_extensions/msime/unreal_houdini.dict.yaml",
+      "import": "rimeflow_extensions/msime/unreal_houdini",
+      "order": 540,
+      "defaultEnabled": false
+    },
+    {
+      "id": "msime-birds",
+      "title": "世界鸟类",
+      "description": "世界鸟类中英文名称中的中文拼音词条，约 9,816 条；读音自动标注的例外见来源说明。",
+      "path": "rimeflow_extensions/msime/birds.dict.yaml",
+      "import": "rimeflow_extensions/msime/birds",
+      "order": 550,
+      "defaultEnabled": false
+    }
+  ],
+  "groups": [
+    {
+      "id": "rime-ice-builtin",
+      "title": "雾凇拼音 · 随行云笺内置",
+      "description": "与雾凇版本固定在一起的大体积词库，全部随应用内置。",
+      "source": "iDvel/rime-ice",
+      "sourceURL": "https://github.com/iDvel/rime-ice",
+      "version": "2026.06.30",
+      "license": "GPL-3.0-only",
+      "defaultExpanded": true,
+      "sections": [
+        {
+          "id": "rime-ice-builtin-optional",
+          "title": "可选大词库",
+          "itemIDs": [
+            "41448",
+            "ext",
+            "tencent"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lufsx",
+      "title": "LufsX 分类词库",
+      "description": "按基础、扩展、专业和流行四层整理的分类词库。L1 会与雾凇基础层重叠，开启总开关会同时导入全部 16 个分库。",
+      "source": "LufsX/rime",
+      "sourceURL": "https://github.com/LufsX/rime",
+      "version": "2026-12-25",
+      "license": "GPL-3.0",
+      "defaultExpanded": false,
+      "sections": [
+        {
+          "id": "lufsx-l1",
+          "title": "L1 基础层",
+          "itemIDs": [
+            "lufsx-base-chars",
+            "lufsx-base-core"
+          ]
+        },
+        {
+          "id": "lufsx-l2",
+          "title": "L2 扩展层",
+          "itemIDs": [
+            "lufsx-ext-common",
+            "lufsx-ext-idiom",
+            "lufsx-ext-poem",
+            "lufsx-ext-place",
+            "lufsx-ext-person"
+          ]
+        },
+        {
+          "id": "lufsx-l3",
+          "title": "L3 专业领域",
+          "itemIDs": [
+            "lufsx-domain-tech",
+            "lufsx-domain-finance",
+            "lufsx-domain-medical",
+            "lufsx-domain-food",
+            "lufsx-domain-animal"
+          ]
+        },
+        {
+          "id": "lufsx-l4",
+          "title": "L4 流行与兴趣",
+          "itemIDs": [
+            "lufsx-extra-net",
+            "lufsx-extra-acg",
+            "lufsx-extra-minecraft",
+            "lufsx-extra-emoji"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "msime",
+      "title": "水杉专业词库",
+      "description": "来源、读音和收录原则逐项整理的专业中文拼音词条。",
+      "source": "metasequoiaime/msime-dictionary",
+      "sourceURL": "https://github.com/metasequoiaime/msime-dictionary",
+      "version": "2026-12-23",
+      "license": "GPL-3.0",
+      "defaultExpanded": false,
+      "sections": [
+        {
+          "id": "msime-computing",
+          "title": "计算与工程",
+          "itemIDs": [
+            "msime-ai-ml",
+            "msime-programming",
+            "msime-mathematics",
+            "msime-petroleum-engineering"
+          ]
+        },
+        {
+          "id": "msime-creative-nature",
+          "title": "创意与自然",
+          "itemIDs": [
+            "msime-unreal-houdini",
+            "msime-birds"
+          ]
+        }
+      ]
+    }
+  ]
+}

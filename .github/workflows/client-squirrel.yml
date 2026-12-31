@@ -76,6 +76,10 @@ jobs:
         working-directory: .
         run: node scripts/prepare-rime-ice.mjs --output "$GITHUB_WORKSPACE/build/resources/rime-ice"
 
+      - name: Verify rime-ice dictionary selection
+        if: inputs.rimeflow_build
+        run: bash scripts/verify-dictionary-store.sh
+
       - name: Detect macOS signing secrets
         id: signing
         working-directory: .

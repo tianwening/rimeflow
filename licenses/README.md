@@ -8,6 +8,9 @@
 | 组件 | 许可证 | 说明 |
 | --- | --- | --- |
 | `rime-ice/` | GPL-3.0-only | 内置雾凇拼音 `2026.06.30` 的许可证正文、署名、来源和源码提供说明 |
+| `lufsx/` | GPL-3.0 | LufsX/rime `d75467a` 的 GPLv3 正文与上游说明，覆盖 16 个可选分类词库 |
+| `msime/` | GPL-3.0 | 水杉专业词库 `0c6b6be` 的署名、来源审计和收录说明，覆盖 6 个可选专业包 |
+| `webview2/` | Microsoft WebView2 SDK License（BSD-3-Clause 风格） | `Microsoft.Web.WebView2` `1.0.3595.46` 的 `LICENSE.txt` 与 `NOTICE.txt`，仅 Windows 设置页宿主随包分发 `WebView2Loader.dll` |
 
 ## 上游正文位置
 
@@ -19,11 +22,18 @@
 - OpenCC：Apache-2.0，见 librime 的 `deps/opencc/LICENSE`；
 - Android 构建依赖：由 AboutLibraries 与 `clients/android/app/licenses/` 管理；
 - RimeFlow 主仓库与服务端：见根目录 `LICENSE` 与 `server/LICENSE`。
+- Microsoft Edge WebView2 SDK：版本、NuGet 包与逐文件 SHA-256 见
+  `clients/windows/scripts/webview2-sdk.pin.json`；许可证正文与 NOTICE 见 `webview2/`。
 
 `rime-ice/LICENSE` 是从 `resources/rime-ice/pin.json` 固定的官方 `full.zip` 逐字复制的
 GPLv3 正文（SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`）。
 准备资源时会再次校验上游 `LICENSE` 哈希，并复制到构建产物的
 `.rimeflow/licenses/rime-ice/LICENSE`；仓库内正文、上游归档与构建产物使用同一哈希约束。
+
+`resources/rime-extensions/pins.json` 固定 LufsX/rime 与水杉专业词库的上游 commit
+和每个输入文件的 SHA-256。LufsX 的 16 个 Rime 分库按原字节复制；水杉的 6 个
+`quanpin.txt` 由构建脚本转换为 Rime 词典格式，转换结果、源文件哈希和输出哈希记录在
+产物的 `.rimeflow/extensions.json` 与 `.rimeflow/manifest.json` 中。
 
 ## 维护规则
 

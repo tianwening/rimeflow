@@ -19,6 +19,38 @@ RimeFlow 首版内置的官方中文输入方案固定为 **雾凇拼音（Rime 
 机器可读来源记录位于 `resources/rime-ice/pin.json`。构建脚本只接受这个精确版本和
 SHA-256，不接受移动分支、`latest` 标签或未经校验的下载。
 
+## 1.1 可选词库与默认策略
+
+`resources/rime-ice/dictionaries.json` 记录基础导入、25 个可选词库、三级展示分组和
+排列次序。准备资源时会写入 `.rimeflow/dictionaries.json`，并记录每个文件的真实大小
+和 SHA-256。
+
+macOS 已实现“词库管理…”页面（输入法菜单中），并按词库来源与层级分组：
+
+- 雾凇随包词库：`41448`、`ext`、`tencent`，共 3 项；
+- LufsX/rime：基础、扩展、专业、流行四层，共 16 项；
+- 水杉专业词库：计算与工程、创意与自然两组，共 6 项。
+
+所有可选词库随应用内置并固定来源 commit 与逐文件 SHA-256。首次启动默认只启用
+`8105`、`base` 和 `others`，其余 25 项全部关闭。页面提供分组总开关、二级分类开关和
+单个词库开关：打开总开关会全选该组的所有分类，关闭它只清除该组；只开二级分类时仅导入
+该分类下的词库。部分选择会显示“已选 x/y”，不会把半个分组误显示为全选。
+
+开关不会修改签名的 `.app`，而是在用户目录生成受管的 `rime_ice.dict.yaml` 并触发重新部署。
+若检测到用户自己维护的覆盖文件，应用会停止自动改写并提示，避免覆盖个人配置。LufsX 的
+`base_chars`、`base_core` 会与雾凇基础层重叠，界面明确标在 L1 基础层，只有用户主动启用
+完整分组时才会导入。
+
+第三方词库的固定版本、文件哈希和转换记录位于
+`resources/rime-extensions/pins.json`，构建产物的许可与来源记录位于
+`.rimeflow/extensions.json` 和 `.rimeflow/licenses/`。
+
+截至 2026-12-31：
+
+- macOS：页面、默认关闭、受管覆盖校验和隔离部署验证已实现；
+- Windows / Android：仍共享完整内置资源，尚未接入各自的“词库管理”页面，待后续实现；
+- 其他分类词库的调研与接入建议见 [`rime-dictionary-catalog.md`](rime-dictionary-catalog.md)。
+
 ## 2. 集成方式
 
 ### 2.1 不修改上游源文件
@@ -237,6 +269,22 @@ bash scripts/validate-rime-profile.sh \
   `sh scripts/check-trime-assets.sh` 通过；
 - 尚未验证：Windows 实际构建/安装、Android 真机与其他 ABI（全 ABI 构建仍受上游
   armeabi-v7a Lua 编译问题影响）。
+
+### 6.2 2026-12-31 可选词库验证
+
+- `node scripts/prepare-rime-ice.mjs` 使用固定提交缓存重建 104 个产物文件并通过可复现校验；
+  `node scripts/check-licenses.mjs --resource-dir build/resources/rime-ice` 通过；
+- `bash clients/macos/scripts/verify-dictionary-store.sh` 共 32 项通过，覆盖三级目录、默认关闭、
+  总开关全选、二级分类独立选择、导入顺序、状态持久化、旧状态迁移、受管文件校验、手工覆盖
+  保护和未知 ID 拒绝；
+- 纯 `arm64` Debug 构建通过，产物内包含解析后的 `SharedSupport/rimeflow/dictionaries.json`；
+- 在临时 Rime 用户目录用产物内 `rime_deployer` 分别部署默认、仅 LufsX L3、仅 msime、
+  全选 25 项四种配置，均成功生成 `rime_ice.schema.yaml`。对应导入项数分别为 3、8、9、28，
+  `rime_ice.table.bin` 分别为 17,683,928、18,534,456、18,240,264 和 67,499,392 字节，
+  确认只开启二级分类或总开关时导入范围准确；
+- 在隔离用户目录渲染真实词库管理页面，确认默认分组、展开 LufsX、只开启 L3 后显示
+  5/25 及对应五个叶子开关；
+- 尚未执行实际安装后的窗口点击回归；Windows 与 Android 的对应页面尚未接入。
 
 ## 7. 雾凇发布新版后的处理
 

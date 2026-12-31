@@ -1,4 +1,4 @@
-# RimeFlow · 流韵输入法
+# RimeFlow · 行云笺
 
 > 让输入自由流转。
 
@@ -6,7 +6,7 @@
 
 ## 中文
 
-RimeFlow（流韵输入法）是一套基于 Rime 生态的现代化、开源、跨平台输入法。项目在保留
+RimeFlow（行云笺）是一套基于 Rime 生态的现代化、开源、跨平台输入法。项目在保留
 librime、输入方案、用户词库和扩展机制的同时，为目标平台提供原生输入体验、私有设备组、
 端到端加密剪贴板同步和用户词库同步。
 
@@ -196,6 +196,7 @@ docker compose up --build
 - [剪贴板同步](docs/clipboard-sync.md)
 - [词库与词频同步](docs/rime-dictionary-sync.md)
 - [构建指南](docs/build-guide.md)
+- [开发验证与打包规范](docs/development-workflow.md)
 - [签名与发布](docs/signing-and-release.md)
 - [安装与卸载](docs/install-uninstall.md)
 - [服务端部署](docs/deployment.md)

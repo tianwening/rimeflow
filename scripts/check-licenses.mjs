@@ -88,6 +88,89 @@ function walkFiles(directory) {
   return files;
 }
 
+function validateDictionaryCatalogShape(catalog, label) {
+  if (
+    catalog?.schemaVersion !== 2 ||
+    catalog?.schemaId !== "rime_ice" ||
+    catalog?.dictionaryFile !== "rime_ice.dict.yaml"
+  ) {
+    throw new Error(`${label} has an unexpected schema`);
+  }
+  const fixedIDs = new Set((catalog.fixedImports || []).map((item) => item.id));
+  const optionalItems = Array.isArray(catalog.optionalItems) ? catalog.optionalItems : [];
+  const groups = Array.isArray(catalog.groups) ? catalog.groups : [];
+  for (const fixedID of ["8105", "base", "others"]) {
+    if (!fixedIDs.has(fixedID)) {
+      throw new Error(`${label} is missing fixed import: ${fixedID}`);
+    }
+  }
+  const optionalIDs = new Set(optionalItems.map((item) => item.id));
+  if (optionalIDs.size !== optionalItems.length || optionalIDs.size !== 25) {
+    throw new Error(`${label} must expose 25 unique optional dictionaries`);
+  }
+  if (optionalItems.some((item) => item.defaultEnabled !== false)) {
+    throw new Error(`${label} enables optional dictionaries by default`);
+  }
+  const sectionIDs = new Set();
+  for (const groupID of ["rime-ice-builtin", "lufsx", "msime"]) {
+    if (!groups.some((group) => group.id === groupID)) {
+      throw new Error(`${label} is missing group: ${groupID}`);
+    }
+  }
+  const coveredIDs = new Set();
+  for (const group of groups) {
+    if (
+      !group ||
+      typeof group.id !== "string" ||
+      typeof group.title !== "string" ||
+      typeof group.description !== "string" ||
+      !/^https:\/\//.test(group.sourceURL || "") ||
+      typeof group.license !== "string" ||
+      typeof group.version !== "string" ||
+      typeof group.defaultExpanded !== "boolean" ||
+      !Array.isArray(group.sections)
+    ) {
+      throw new Error(`${label} has an invalid group record`);
+    }
+    for (const section of group.sections) {
+      if (
+        !section ||
+        typeof section.id !== "string" ||
+        sectionIDs.has(section.id) ||
+        typeof section.title !== "string" ||
+        !Array.isArray(section.itemIDs) ||
+        section.itemIDs.length === 0
+      ) {
+        throw new Error(`${label} has an invalid or duplicate section`);
+      }
+      sectionIDs.add(section.id);
+      for (const itemID of section.itemIDs) {
+        if (!optionalIDs.has(itemID) || coveredIDs.has(itemID)) {
+          throw new Error(`${label} has an unknown or duplicate grouped item: ${itemID}`);
+        }
+        coveredIDs.add(itemID);
+      }
+    }
+  }
+  if (coveredIDs.size !== optionalIDs.size) {
+    throw new Error(`${label} has optional dictionaries missing from groups`);
+  }
+  const groupCounts = new Map(
+    groups.map((group) => [
+      group.id,
+      group.sections.reduce((count, section) => count + section.itemIDs.length, 0),
+    ]),
+  );
+  if (
+    groupCounts.get("rime-ice-builtin") !== 3 ||
+    groupCounts.get("lufsx") !== 16 ||
+    groupCounts.get("msime") !== 6
+  ) {
+    throw new Error(`${label} has unexpected group item counts`);
+  }
+  return { optionalItems, groups };
+}
+
 requireText(
   "THIRD_PARTY_NOTICES.md",
   /雾凇拼音[\s\S]*iDvel\/rime-ice[\s\S]*GPL-3\.0-only/s,
@@ -119,13 +202,76 @@ requireText(
   "must contain the GPLv3 text for the bundled rime-ice release",
 );
 requireText(
+  "THIRD_PARTY_NOTICES.md",
+  /LufsX\/rime[\s\S]*d75467aa5a72fd6d8ab5e145fcd337e63fe1158b[\s\S]*GPL-3\.0/s,
+  "must identify the pinned LufsX dictionaries and GPL-3.0 license",
+);
+requireText(
+  "THIRD_PARTY_NOTICES.md",
+  /水杉专业词库[\s\S]*0c6b6be863cb47e1ab7410d6a27da691888dc015[\s\S]*GPL-3\.0/s,
+  "must identify the pinned msime packs and GPL-3.0 license",
+);
+requireText(
+  "licenses/lufsx/LICENSE",
+  /GNU GENERAL PUBLIC LICENSE[\s\S]*Version 3, 29 June 2007/s,
+  "must contain the LufsX GPLv3 license text",
+);
+requireText(
+  "licenses/lufsx/ATTRIBUTION.md",
+  /LufsX\/rime[\s\S]*16 个分库/s,
+  "must preserve the LufsX source and dictionary description",
+);
+requireText(
+  "licenses/msime/ATTRIBUTION.md",
+  /0c6b6be863cb47e1ab7410d6a27da691888dc015[\s\S]*GPL-3\.0/s,
+  "must identify the converted msime packs and GPL-3.0 license",
+);
+requireText(
+  "licenses/msime/NOTICE.md",
+  /packs\/?[\s\S]*GPL-3\.0/s,
+  "must preserve the upstream msime pack license notice",
+);
+requireText(
+  "licenses/msime/PACKS.md",
+  /专业词库[\s\S]*quanpin\.txt/s,
+  "must preserve the upstream professional pack documentation",
+);
+requireText(
+  "resources/rime-extensions/pins.json",
+  /d75467aa5a72fd6d8ab5e145fcd337e63fe1158b[\s\S]*0c6b6be863cb47e1ab7410d6a27da691888dc015/s,
+  "must pin both external dictionary repositories",
+);
+requireText(
   "resources/rimeflow/rime-ice-overlay/rimeflow_t9.schema.yaml",
   /__include:\s*t9\.schema\.yaml:\/[\s\S]*schema_id:\s*rimeflow_t9/s,
   "must be a derived rime-ice T9 adapter",
 );
+requireText(
+  "THIRD_PARTY_NOTICES.md",
+  /Microsoft\.Web\.WebView2[\s\S]*1\.0\.3595\.46[\s\S]*licenses\/webview2\/LICENSE\.txt/s,
+  "must identify the pinned WebView2 SDK and its license files",
+);
+requireText(
+  "licenses/webview2/LICENSE.txt",
+  /Copyright \(C\) Microsoft Corporation[\s\S]*Redistribution and use in source and binary forms/s,
+  "must contain the Microsoft WebView2 SDK license text",
+);
+requireText(
+  "licenses/webview2/NOTICE.txt",
+  /Antlr3\.Runtime[\s\S]*StringTemplate4/s,
+  "must preserve the Microsoft WebView2 SDK NOTICE",
+);
+requireText(
+  "clients/windows/scripts/webview2-sdk.pin.json",
+  /"version":\s*"1\.0\.3595\.46"[\s\S]*"sha256":\s*"f448c20859199ecd846a7d693710d143a8cd019ad1dcdc4cd6332d842d871054"/s,
+  "must pin the WebView2 SDK package hash",
+);
 
 const pinPath = resolve(root, "resources/rime-ice/pin.json");
+const dictionaryCatalogPath = resolve(root, "resources/rime-ice/dictionaries.json");
+const extensionPinsPath = resolve(root, "resources/rime-extensions/pins.json");
 let pin = null;
+let extensionPins = null;
 if (!existsSync(pinPath)) {
   fail("missing resource pin: resources/rime-ice/pin.json");
 } else {
@@ -177,6 +323,91 @@ if (pin) {
   }
 }
 
+if (!existsSync(extensionPinsPath)) {
+  fail("missing resource pin: resources/rime-extensions/pins.json");
+} else {
+  try {
+    extensionPins = JSON.parse(readFileSync(extensionPinsPath, "utf8"));
+  } catch (error) {
+    fail(`invalid JSON in resources/rime-extensions/pins.json: ${error.message}`);
+  }
+}
+
+if (extensionPins) {
+  if (extensionPins.schemaVersion !== 1 || !Array.isArray(extensionPins.sources)) {
+    fail("extension dictionary pins must use schemaVersion 1");
+  } else {
+    const sourceIDs = new Set();
+    const outputPaths = new Set();
+    for (const source of extensionPins.sources) {
+      if (
+        typeof source.id !== "string" ||
+        sourceIDs.has(source.id) ||
+        !/^[0-9a-f]{40}$/.test(source.upstreamCommit || "") ||
+        !/^[\d-]+$/.test(source.version || "") ||
+        typeof source.license !== "string" ||
+        !Array.isArray(source.files)
+      ) {
+        fail(`invalid extension dictionary source pin: ${JSON.stringify(source.id)}`);
+        continue;
+      }
+      sourceIDs.add(source.id);
+      let dictionaryCount = 0;
+      for (const file of source.files) {
+        if (
+          typeof file.sourcePath !== "string" ||
+          typeof file.outputPath !== "string" ||
+          !/^[0-9a-f]{64}$/.test(file.sha256 || "") ||
+          !["copy", "quanpin-rime"].includes(file.transform) ||
+          outputPaths.has(file.outputPath)
+        ) {
+          fail(`invalid extension dictionary file pin: ${source.id}/${file.sourcePath}`);
+          continue;
+        }
+        outputPaths.add(file.outputPath);
+        if (String(file.outputPath).startsWith("rimeflow_extensions/")) {
+          dictionaryCount += 1;
+        }
+      }
+      const expectedDictionaryCount = source.id === "lufsx" ? 16 : source.id === "msime" ? 6 : -1;
+      if (dictionaryCount !== expectedDictionaryCount) {
+        fail(`extension source ${source.id} must pin ${expectedDictionaryCount} dictionary files`);
+      }
+    }
+    for (const sourceID of ["lufsx", "msime"]) {
+      if (!sourceIDs.has(sourceID)) {
+        fail(`extension dictionary pins are missing source: ${sourceID}`);
+      }
+    }
+    const lufsxPin = extensionPins.sources.find((source) => source.id === "lufsx");
+    const pinnedLicense = lufsxPin?.files.find((file) => file.sourcePath === "LICENSE");
+    if (
+      !pinnedLicense ||
+      !existsSync(resolve(root, "licenses/lufsx/LICENSE")) ||
+      sha256(resolve(root, "licenses/lufsx/LICENSE")) !== pinnedLicense.sha256
+    ) {
+      fail("licenses/lufsx/LICENSE does not match the pinned LufsX LICENSE");
+    }
+    console.log(
+      `ok: extension dictionary pins cover ${extensionPins.sources.length} sources and ${outputPaths.size} files`,
+    );
+  }
+}
+
+if (!existsSync(dictionaryCatalogPath)) {
+  fail("missing resource dictionary catalog: resources/rime-ice/dictionaries.json");
+} else {
+  try {
+    const catalog = JSON.parse(readFileSync(dictionaryCatalogPath, "utf8"));
+    validateDictionaryCatalogShape(catalog, "rime-ice dictionary catalog");
+    console.log(
+      "ok: hierarchical dictionary catalog covers rime-ice, LufsX and msime with opt-in leaves",
+    );
+  } catch (error) {
+    fail(`invalid rime-ice dictionary catalog: ${error.message}`);
+  }
+}
+
 const forbiddenSearchRoots = [
   resolve(root, "resources"),
   resolve(root, "licenses"),
@@ -216,6 +447,21 @@ if (preparedManifest && pin) {
   ) {
     fail("prepared rime-ice manifest does not match resources/rime-ice/pin.json");
   }
+  if (
+    !Array.isArray(preparedManifest.extensions) ||
+    preparedManifest.extensions.length !== 2 ||
+    extensionPins?.sources?.some(
+      (source) =>
+        !preparedManifest.extensions.some(
+          (item) =>
+            item.id === source.id &&
+            item.upstreamCommit === source.upstreamCommit &&
+            item.license === source.license,
+        ),
+    )
+  ) {
+    fail("prepared manifest does not match resources/rime-extensions/pins.json");
+  }
 
   const manifestFiles = preparedManifest.files || {};
   const actualFiles = [];
@@ -243,15 +489,79 @@ if (preparedManifest && pin) {
   }
   for (const required of [
     ".rimeflow/THIRD_PARTY_NOTICES.md",
+    ".rimeflow/dictionaries.json",
+    ".rimeflow/extensions.json",
     ".rimeflow/provenance.json",
     ".rimeflow/licenses/rime-ice/CREDITS.md",
     ".rimeflow/licenses/rime-ice/SOURCE_OFFER.md",
+    ".rimeflow/licenses/lufsx/LICENSE",
+    ".rimeflow/licenses/lufsx/README.md",
+    ".rimeflow/licenses/msime/NOTICE.md",
+    ".rimeflow/licenses/msime/PACKS.md",
     "rime_ice.schema.yaml",
     "rimeflow_t9.schema.yaml",
     "default.yaml",
   ]) {
     if (!existsSync(join(resourceDir, required))) {
       fail(`prepared rime-ice resource is missing ${required}`);
+    }
+  }
+  const preparedCatalogPath = join(resourceDir, ".rimeflow/dictionaries.json");
+  if (existsSync(preparedCatalogPath)) {
+    try {
+      const catalog = JSON.parse(readFileSync(preparedCatalogPath, "utf8"));
+      const { optionalItems } = validateDictionaryCatalogShape(
+        catalog,
+        "prepared dictionary catalog",
+      );
+      for (const item of optionalItems) {
+        const path = join(resourceDir, item.path);
+        if (!existsSync(path)) {
+          fail(`prepared dictionary catalog references missing file: ${item.path}`);
+          continue;
+        }
+        if (item.sizeBytes !== statSync(path).size || item.sha256 !== sha256(path)) {
+          fail(`prepared dictionary metadata does not match file: ${item.id}`);
+        }
+        if (item.defaultEnabled !== false) {
+          fail(`prepared optional dictionary is enabled by default: ${item.id}`);
+        }
+      }
+      const extensionsPath = join(resourceDir, ".rimeflow/extensions.json");
+      if (existsSync(extensionsPath)) {
+        const extensionMetadata = JSON.parse(readFileSync(extensionsPath, "utf8"));
+        if (
+          extensionMetadata.schemaVersion !== 1 ||
+          !Array.isArray(extensionMetadata.sources) ||
+          extensionMetadata.sources.length !== extensionPins?.sources?.length
+        ) {
+          fail("prepared dictionary extension metadata has an unexpected schema");
+        } else {
+          for (const source of extensionMetadata.sources) {
+            const pinnedSource = extensionPins.sources.find((item) => item.id === source.id);
+            if (
+              !pinnedSource ||
+              source.upstreamCommit !== pinnedSource.upstreamCommit ||
+              source.license !== pinnedSource.license
+            ) {
+              fail(`prepared extension metadata does not match pin: ${source.id}`);
+              continue;
+            }
+            for (const file of source.files || []) {
+              const outputPath = join(resourceDir, file.outputPath);
+              if (
+                !existsSync(outputPath) ||
+                statSync(outputPath).size !== file.outputSizeBytes ||
+                sha256(outputPath) !== file.outputSha256
+              ) {
+                fail(`prepared extension output does not match metadata: ${file.outputPath}`);
+              }
+            }
+          }
+        }
+      }
+    } catch (error) {
+      fail(`invalid prepared dictionary catalog: ${error.message}`);
     }
   }
   const defaultYaml = join(resourceDir, "default.yaml");

@@ -250,16 +250,19 @@ Android 构建签名接入待完成：
 - IMK 连接名：`RimeFlow_Connection`
 - 用户目录：`~/Library/RimeFlow`
 - 日志目录：临时目录下 `rimeflow`
-- Rime traits：`RimeFlow` / `流韵输入法` / `rime.rimeflow`
+- Rime traits：`RimeFlow` / `行云笺` / `rime.rimeflow`
 - 更新：不携带上游 Sparkle Feed/公钥；使用自有 `SUFeedURL`
   （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast-<arch>.xml`）
   及 RimeFlow 专用 EdDSA 公钥，启用应用内更新和 `SUEnableInstallerLauncherService`；
   2026-12-30 起按 `arm64` / `x86_64` 分别提供纯单架构 PKG 与对应 appcast
-- 本地化：`RimeFlow`、`流韵输入法`、`流韻輸入法` 及对应简繁输入源名称
-- 图标：应用使用 `resources/RimeFlow.icns`（由 `docs/assets/branding/` 定稿导出），输入
-  菜单使用 `rimeflow.pdf`；`RimeFlow.icon` 保留为 Icon Composer 源文件。默认上游构建仍
-  使用 `Rime.icon`/`Rime.icns` 与 `rime.pdf`
+- 本地化：`RimeFlow`、`行云笺`、`行雲箋`，输入源菜单显示「行云笺」/「行雲箋」
+- 图标：应用使用 `resources/RimeFlow.icns`，输入菜单使用 22×16 pt 透明模板
+  `rimeflow.pdf`；二者均由 `scripts/build-brand-icons.mjs macos` 从同一字形定义导出，
+  `RimeFlow.icon` 保留为 Icon Composer 源文件。默认上游构建仍使用
+  `Rime.icon`/`Rime.icns` 与 `rime.pdf`
 - PKG 安装脚本：打包时写入 `app_name="RimeFlow"`，不会回退到或终止 `Squirrel.app`
+- 图标缓存刷新：PKG 安装后会重启 `TextInputMenuAgent` 与 `CursorUIViewService`，
+  避免状态栏或光标旁输入源切换徽标继续使用旧图标内存缓存
 
 上游 README/LICENSE 等归属资源继续保留，同时保留许可证和归属信息。系统目录安装已完成，
 TIS 启用、系统设置可见与干净注销重登保持均已验证；全新安装后的首次自动注册仍待验证。
@@ -415,7 +418,7 @@ RimeFlow 正式版必须生成并固定新的 CLSID/Profile GUID、注册表根�
 
 | 项目 | 当前上游值 | RimeFlow 方向 |
 | --- | --- | --- |
-| 产品名 | Weasel / Squirrel / Trime | RimeFlow / 流韵输入法 |
+| 产品名 | Weasel / Squirrel / Trime | RimeFlow / 行云笺 |
 | Windows CLSID / GUID | 上游固定值 | 生成独立 GUID，禁止重用 |
 | macOS Bundle/Input Source ID | `im.rime.inputmethod.Squirrel*` | 已提供 `RIMEFLOW_BUILD=1` 独立标识构建并完成系统目录安装、输入源启用、系统设置显示与干净注销重登保持；全新安装首次自动注册与正式默认切换待验证 |
 | Android applicationId | `com.osfans.trime`（debug 加 `.debug`） | 独立 RimeFlow applicationId |

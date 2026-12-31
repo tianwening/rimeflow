@@ -33,6 +33,9 @@ Weasel 和 Squirrel 的许可证文件是 GPLv3 正文，未在项目元数据�
 - WinSparkle MIT
 - yaml-cpp MIT
 - 7-Zip LGPLv2.1+ 与 unRAR restriction（构建工具）
+- Microsoft Edge WebView2 SDK `1.0.3595.46`（仅 Windows 设置页宿主）：Microsoft 的
+  BSD-3-Clause 风格许可，正文与 NOTICE 见 `licenses/webview2/`；仅随安装包分发
+  `WebView2Loader.dll`，运行时使用系统已安装的 Evergreen Runtime，不随包分发
 
 ### Squirrel README 列出的主要组件
 
@@ -86,6 +89,10 @@ LICENSE。
   仅支持用户按标准 Rime 用户目录方式自行导入。
 - plum 是 LGPL-3.0；随包分发时需保留许可证并满足 LGPL 对应源码/替换条件。
 - 上游字体、图标、截图和第三方词典各有许可证，必须逐个记录，不得仅因源码开源而假定可用。
+- Windows 的“外观与皮肤”共享页面由 WebView2 承载：`Microsoft.Web.WebView2` SDK 版本、
+  NuGet 包 SHA-256 与逐文件 SHA-256 固定在 `clients/windows/scripts/webview2-sdk.pin.json`，
+  许可证与 NOTICE 正文保存在 `licenses/webview2/` 并随安装包复制；运行时缺失时自动回退到
+  原生页面，不把 Evergreen Runtime 打进安装包。
 - RimeFlow 自有品牌图标于 2026-12-29 以甲骨文「文」为意象由项目重新绘制，母版
   （浅色、深色与单色字形）及预览保存在 `docs/assets/branding/`，随主仓库按
   Apache-2.0 提供；客户端仅以图标资源形式分发。该套图标未复用上游或第三方输入法的

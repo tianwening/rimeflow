@@ -28,8 +28,8 @@ node scripts/build-brand-icons.mjs android  # Android launcher / adaptive icon
 脚本需要 Google Chrome（或 `$CHROME_BIN`）以确定性地渲染 SVG，并使用 macOS
 `iconutil` 打包 `.icns`。
 
-这些文件随主仓库按 Apache-2.0 提供。macOS 的 `resources/RimeFlow.icns`（以及
-`RimeFlow.icon` Icon Composer 源文件）、Windows 的 `resource/rimeflow/weasel.ico`
-与 `zh.ico`、Android 的 `mipmap-*/ic_app_icon*.png` 与
+这些文件随主仓库按 Apache-2.0 提供。macOS 的 `resources/RimeFlow.icns`、菜单栏模板
+`resources/rimeflow.pdf`（以及 `RimeFlow.icon` Icon Composer 源文件）、Windows 的
+`resource/rimeflow/weasel.ico` 与 `zh.ico`、Android 的 `mipmap-*/ic_app_icon*.png` 与
 `drawable/ic_app_icon_foreground.xml` 均由本目录母版生成；上游客户端默认构建继续
 使用各自原始图标，SayMint、Flickdash、Sonivela 的图标不受影响。

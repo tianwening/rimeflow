@@ -302,7 +302,7 @@ if (-not [string]::IsNullOrWhiteSpace($WinSparkleKeyFile)) {
     --short-version $buildInfo.product_version `
     --download-url $downloadUrl `
     --appcast-url "https://github.com/$Repository/releases/latest/download/windows-appcast.xml" `
-    --title "流韵输入法 Windows $($buildInfo.product_version)"
+    --title "行云笺 Windows $($buildInfo.product_version)"
   if ($LASTEXITCODE -ne 0) {
     throw "Failed to sign Windows WinSparkle appcast."
   }

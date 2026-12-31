@@ -144,9 +144,9 @@ function signUpdateAndWriteAppcast(args) {
   const xml = `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>流韵输入法 Windows 更新频道</title>
+    <title>行云笺 Windows 更新频道</title>
     <link>${escapeXml(appcastUrl)}</link>
-    <description>流韵输入法（RimeFlow）Windows 官方更新源</description>
+    <description>行云笺（RimeFlow）Windows 官方更新源</description>
     <language>zh</language>
     <item>
       <title>${escapeXml(title)}</title>

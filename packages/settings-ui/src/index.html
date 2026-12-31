@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>外观与皮肤</title>
+    <style>
+      /*__RIMEFLOW_STYLES__*/
+    </style>
+  </head>
+  <body>
+    <div class="app is-loading" id="app">
+      <div class="sheet">
+        <header class="sheetHead">
+          <h1>外观与皮肤</h1>
+          <div class="group modeGroup" id="modeGroup" role="group" aria-label="外观模式">
+            <button type="button" value="system">跟随系统</button>
+            <button type="button" value="light">浅色</button>
+            <button type="button" value="dark">深色</button>
+          </div>
+        </header>
+
+        <div class="sheetBody">
+          <div class="sheetInner">
+            <div class="previewMount" id="previewMount"></div>
+
+            <div class="split">
+              <section class="skinPanel" aria-label="皮肤">
+                <div class="sectionHead">
+                  <div class="titleGroup">
+                    <h2>皮肤</h2>
+                    <button
+                      class="addSkin"
+                      id="addSkinButton"
+                      type="button"
+                      aria-label="新建自定义皮肤"
+                    >
+                      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+                        <path d="M6 1.5v9M1.5 6h9" />
+                      </svg>
+                      自定义
+                    </button>
+                    <span class="skinHint" id="skinHint"></span>
+                  </div>
+                  <div class="skinActions">
+                    <button class="textButton" id="manageButton" type="button" hidden>管理</button>
+                    <button class="textButton" id="editButton" type="button">编辑</button>
+                    <button class="textButton" id="deleteButton" type="button">删除</button>
+                    <div class="pager" id="pager">
+                      <button
+                        class="pagerButton"
+                        id="previousPageButton"
+                        type="button"
+                        aria-label="上一页皮肤"
+                      >‹</button>
+                      <span class="pagerLabel" id="pageLabel"></span>
+                      <button
+                        class="pagerButton"
+                        id="nextPageButton"
+                        type="button"
+                        aria-label="下一页皮肤"
+                      >›</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="skinGrid" id="skinGrid" role="listbox" aria-label="皮肤列表"></div>
+                <div class="issueBanner" id="issueBanner" role="status" hidden></div>
+              </section>
+
+              <section class="candidatePanel" aria-label="候选窗">
+                <div class="sectionHead">
+                  <h2>候选窗</h2>
+                  <button class="advancedLink" id="advancedLink" type="button">高级设置 ›</button>
+                </div>
+                <div class="quickCard">
+                  <div class="setting">
+                    <span>候选排列</span>
+                    <div class="group" id="layoutGroup" role="group" aria-label="候选排列">
+                      <button type="button" value="horizontal">横向</button>
+                      <button type="button" value="vertical">竖向</button>
+                    </div>
+                  </div>
+                  <label class="setting">
+                    <span>每页候选数</span>
+                    <select id="pageSizeSelect" aria-label="每页候选数"></select>
+                  </label>
+                  <label class="setting">
+                    <span>候选字体</span>
+                    <select class="fontSelect" id="fontSelect" aria-label="候选字体"></select>
+                  </label>
+                  <label class="setting">
+                    <span>字号</span>
+                    <select class="sizeSelect" id="fontSizeSelect" aria-label="候选字号"></select>
+                  </label>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <footer class="sheetFoot">
+          <div class="footerLeft">
+            <button class="secondaryButton" id="openFolderButton" type="button">打开主题目录</button>
+            <button class="secondaryButton" id="resetButton" type="button">恢复默认</button>
+            <span class="footerStatus" id="statusLabel" role="status"></span>
+          </div>
+          <div class="footerRight">
+            <button class="secondaryButton" id="cancelButton" type="button">取消</button>
+            <button class="primaryButton" id="applyButton" type="button">应用</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <dialog class="trialDialog" id="trialDialog" aria-label="试打预览"></dialog>
+
+    <dialog class="customDialog" id="customDialog" aria-labelledby="customTitle">
+      <form id="customForm" novalidate>
+        <header class="customHead">
+          <div>
+            <h1 id="customTitle">自定义皮肤</h1>
+            <p id="customSubtitle">浅色与深色各保存一套配色与窗口细节</p>
+          </div>
+          <label class="customName">
+            <span>名称</span>
+            <input
+              id="customNameInput"
+              required
+              maxlength="80"
+              autocomplete="off"
+              placeholder="例如：雨青"
+            />
+          </label>
+        </header>
+        <div class="customRule"></div>
+        <div class="customBody">
+          <div class="customBar">
+            <div class="group customMode" id="schemeTabs" role="group" aria-label="配色方案">
+              <button type="button" value="light" aria-pressed="true">浅色</button>
+              <button type="button" value="dark" aria-pressed="false">深色</button>
+            </div>
+            <span>实时预览</span>
+          </div>
+          <div class="customPreview" id="customPreview">
+            <div class="cpWindow" id="customPreviewWindow">
+              <div class="cpInput">
+                <span>我们约个</span><i></i><small>shi'jian</small>
+              </div>
+              <div class="cpCandidates">
+                <b>1 时间<small>shi'jian</small></b>
+                <span>2 事件</span>
+                <span>3 实践</span>
+                <span>4 世界</span>
+              </div>
+            </div>
+          </div>
+          <div class="customLabel">
+            <h2>配色</h2>
+            <span id="colorCaption">浅色方案 · 5 项</span>
+          </div>
+          <div class="colorGrid" id="colorGrid"></div>
+          <div class="customLabel">
+            <h2>窗口细节</h2>
+            <span>圆角、边框与字号</span>
+          </div>
+          <div class="metricGrid" id="metricGrid"></div>
+          <p class="customError" id="customError" role="alert"></p>
+        </div>
+        <footer>
+          <p>浅色、深色分别保存；添加后出现在皮肤列表末页</p>
+          <div class="customActions">
+            <button id="customCancelButton" type="button">取消</button>
+            <button id="customSubmitButton" type="submit">添加皮肤</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <script>
+      /*__RIMEFLOW_SCRIPT__*/
+    </script>
+  </body>
+</html>

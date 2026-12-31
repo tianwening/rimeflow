@@ -67,10 +67,34 @@ if [[ "${bundle_id}" == "io.github.tianwening.inputmethod.RimeFlow" ]]; then
     echo "error: missing RimeFlow input-menu icon" >&2
     exit 1
   fi
+  for icon_key in \
+    tsInputModeAlternateMenuIconFileKey \
+    tsInputModeMenuIconFileKey \
+    tsInputModePaletteIconFileKey; do
+    for input_mode in Hans Hant; do
+      menu_icon_ref="$(
+        /usr/libexec/PlistBuddy \
+          -c "Print :ComponentInputModeDict:tsInputModeListKey:${bundle_id}.${input_mode}:${icon_key}" \
+          "${plist}" 2>/dev/null || true
+      )"
+      if [[ "${menu_icon_ref}" != "rimeflow.pdf" ]]; then
+        echo "error: RimeFlow ${input_mode} ${icon_key} must reference rimeflow.pdf (got: ${menu_icon_ref})" >&2
+        exit 1
+      fi
+    done
+  done
   if [[ -e "${app}/Contents/Resources/Rime.icns" || -e "${app}/Contents/Resources/rime.pdf" ]]; then
     echo "error: RimeFlow bundle contains upstream Rime icons" >&2
     exit 1
   fi
+  repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
+  for icon_name in RimeFlow.icns rimeflow.pdf; do
+    source_icon="${repo_root}/clients/macos/resources/${icon_name}"
+    if [[ -f "${source_icon}" ]] && ! cmp -s "${app}/Contents/Resources/${icon_name}" "${source_icon}"; then
+      echo "error: bundled ${icon_name} does not match clients/macos/resources/${icon_name}" >&2
+      exit 1
+    fi
+  done
 fi
 
 executable_name="$(plutil -extract CFBundleExecutable raw -o - "${plist}")"

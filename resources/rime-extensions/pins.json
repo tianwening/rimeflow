@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "id": "lufsx",
+      "name": "LufsX/rime",
+      "repository": "https://github.com/LufsX/rime",
+      "upstreamCommit": "d75467aa5a72fd6d8ab5e145fcd337e63fe1158b",
+      "commitDate": "2026-12-25T10:43:53+08:00",
+      "version": "2026-12-25",
+      "license": "GPL-3.0",
+      "files": [
+        {
+          "sourcePath": "dicts/base_chars.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/base_chars.dict.yaml",
+          "transform": "copy",
+          "sha256": "9c60b603c14144b71f179e3a02718380473fdfa034eb3e3ad910286e0a636194"
+        },
+        {
+          "sourcePath": "dicts/base_core.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/base_core.dict.yaml",
+          "transform": "copy",
+          "sha256": "5ada43438bee31762fd6889889d204a6f170305b2615a46e5467151c9c634d1d"
+        },
+        {
+          "sourcePath": "dicts/ext_common.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/ext_common.dict.yaml",
+          "transform": "copy",
+          "sha256": "ead9c127ddaad8f92ab53bdd2be257cfa02c2c10d528144e6ac943ee7b0c175f"
+        },
+        {
+          "sourcePath": "dicts/ext_idiom.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/ext_idiom.dict.yaml",
+          "transform": "copy",
+          "sha256": "32c34f1db0a533476c2052f24803c8efd4f61fb9c03f1eeb94ef80297292180b"
+        },
+        {
+          "sourcePath": "dicts/ext_poem.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/ext_poem.dict.yaml",
+          "transform": "copy",
+          "sha256": "cdd32a05fa02e4d8bca46753c205b03185eac6009ca2beccb985eb92575737f5"
+        },
+        {
+          "sourcePath": "dicts/ext_place.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/ext_place.dict.yaml",
+          "transform": "copy",
+          "sha256": "f40057ed83476249b60ab73f9363f839bc333410e87f0b9f775594731c833af4"
+        },
+        {
+          "sourcePath": "dicts/ext_person.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/ext_person.dict.yaml",
+          "transform": "copy",
+          "sha256": "5368190a0b392eb42a374d5c0432a5deca857e03ffc3d167b420d71acdd7f185"
+        },
+        {
+          "sourcePath": "dicts/domain_tech.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/domain_tech.dict.yaml",
+          "transform": "copy",
+          "sha256": "9f3c0b96bc4c3d1f744632ce4c59400a651d51132ce194ae7da32aec24d5f75f"
+        },
+        {
+          "sourcePath": "dicts/domain_finance.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/domain_finance.dict.yaml",
+          "transform": "copy",
+          "sha256": "6fb2335acd23d52ccc8dda1de6d19dbfb7f2891c0196cba43ca1a99a166e9d65"
+        },
+        {
+          "sourcePath": "dicts/domain_medical.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/domain_medical.dict.yaml",
+          "transform": "copy",
+          "sha256": "34c5ba72bd5124655c9aa0865e9a2af08f1248d08149ea850ef9b73f00eb0c9c"
+        },
+        {
+          "sourcePath": "dicts/domain_food.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/domain_food.dict.yaml",
+          "transform": "copy",
+          "sha256": "e40a7cb99573ee50dbe14068e37625712cf48c4d46c738f594433650cfc857f3"
+        },
+        {
+          "sourcePath": "dicts/domain_animal.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/domain_animal.dict.yaml",
+          "transform": "copy",
+          "sha256": "a88a054d4bac0d46ad3d9cb688fc90a59797702a2f4495b66db480b85ff7ee60"
+        },
+        {
+          "sourcePath": "dicts/extra_net.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/extra_net.dict.yaml",
+          "transform": "copy",
+          "sha256": "54d4e8da8ed82e35bd4fb59ae5c2726588319a9187568f53b7f47a3959c1b541"
+        },
+        {
+          "sourcePath": "dicts/extra_acg.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/extra_acg.dict.yaml",
+          "transform": "copy",
+          "sha256": "81c52ac090f40b772ab0f1a1d948d8b7081defcee6129488f70a42c7010ae9fb"
+        },
+        {
+          "sourcePath": "dicts/extra_minecraft.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/extra_minecraft.dict.yaml",
+          "transform": "copy",
+          "sha256": "ae235be1b3e15c3349fd335fe62e1f3286d93899a7b964f0b4d154944f7b83f0"
+        },
+        {
+          "sourcePath": "dicts/extra_emoji.dict.yaml",
+          "outputPath": "rimeflow_extensions/lufsx/extra_emoji.dict.yaml",
+          "transform": "copy",
+          "sha256": "5d3346cd12365ef1ee9a53efce5abbd3c4ac238fc2387bbb9ba4d343510737c6"
+        },
+        {
+          "sourcePath": "LICENSE",
+          "outputPath": ".rimeflow/licenses/lufsx/LICENSE",
+          "transform": "copy",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "sourcePath": "dicts/README.md",
+          "outputPath": ".rimeflow/licenses/lufsx/README.md",
+          "transform": "copy",
+          "sha256": "c82ce59e64909141d6caba935dc2104a37378fae583b45940d92c7357894362f"
+        }
+      ]
+    },
+    {
+      "id": "msime",
+      "name": "metasequoiaime/msime-dictionary",
+      "repository": "https://github.com/metasequoiaime/msime-dictionary",
+      "upstreamCommit": "0c6b6be863cb47e1ab7410d6a27da691888dc015",
+      "commitDate": "2026-12-23T11:38:31+09:00",
+      "version": "2026-12-23",
+      "license": "GPL-3.0",
+      "files": [
+        {
+          "sourcePath": "packs/ai_ml/quanpin.txt",
+          "outputPath": "rimeflow_extensions/msime/ai_ml.dict.yaml",
+          "transform": "quanpin-rime",
+          "dictionaryName": "rimeflow_msime_ai_ml",
+          "sha256": "5ca24dfc8453ed56e5710b3eb32192a8f0d2341620811e5135e4357f9ff6328d"
+        },
+        {
+          "sourcePath": "packs/birds/quanpin.txt",
+          "outputPath": "rimeflow_extensions/msime/birds.dict.yaml",
+          "transform": "quanpin-rime",
+          "dictionaryName": "rimeflow_msime_birds",
+          "sha256": "59ac38ad5e85c069255294c33d7dec6595ffc2e40e2c02e4a6a68281deda1045"
+        },
+        {
+          "sourcePath": "packs/mathematics/quanpin.txt",
+          "outputPath": "rimeflow_extensions/msime/mathematics.dict.yaml",
+          "transform": "quanpin-rime",
+          "dictionaryName": "rimeflow_msime_mathematics",
+          "sha256": "5a0f6a00b0ff83babf3ed9f3155fb02087b49f5042d3af8254910b4aa804571b"
+        },
+        {
+          "sourcePath": "packs/petroleum_engineering/quanpin.txt",
+          "outputPath": "rimeflow_extensions/msime/petroleum_engineering.dict.yaml",
+          "transform": "quanpin-rime",
+          "dictionaryName": "rimeflow_msime_petroleum_engineering",
+          "sha256": "0332db9ce2f6e1e8224a8f86e8bf18e3a29f358982ce2151386fc686e1980b0e"
+        },
+        {
+          "sourcePath": "packs/programming/quanpin.txt",
+          "outputPath": "rimeflow_extensions/msime/programming.dict.yaml",
+          "transform": "quanpin-rime",
+          "dictionaryName": "rimeflow_msime_programming",
+          "sha256": "bf962fc67167dc9de8cf2782cfcb406b4170bdbfbbc9712c748daf7be90a3b13"
+        },
+        {
+          "sourcePath": "packs/unreal_houdini/quanpin.txt",
+          "outputPath": "rimeflow_extensions/msime/unreal_houdini.dict.yaml",
+          "transform": "quanpin-rime",
+          "dictionaryName": "rimeflow_msime_unreal_houdini",
+          "sha256": "27d5db42c3b9eec95fd6ea6f52c58ad0524997071120741e4bf30cd16b292599"
+        },
+        {
+          "sourcePath": "NOTICE.md",
+          "outputPath": ".rimeflow/licenses/msime/NOTICE.md",
+          "transform": "copy",
+          "sha256": "ca97a0c6c1dd2f054e7111903d580e73785993840c665f2003da5a0472433048"
+        },
+        {
+          "sourcePath": "packs/README.md",
+          "outputPath": ".rimeflow/licenses/msime/PACKS.md",
+          "transform": "copy",
+          "sha256": "ff7812cdf2b3d92cbdb6f60c51f6ccc14859aed7f961ab54f53726b078b3f455"
+        }
+      ]
+    }
+  ]
+}

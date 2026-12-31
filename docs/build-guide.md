@@ -1,5 +1,8 @@
 # 构建指南
 
+日常迭代请先阅读 [开发验证与打包规范](development-workflow.md)：皮肤、配置和一般 UI/逻辑改动优先使用热重载、
+Debug 构建或开发安装验证，确认后再打正式安装包。
+
 ## 1. 初始化仓库
 
 ```sh
@@ -201,10 +204,10 @@ export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain
 该模式使用独立的 `resources/Info-RimeFlow.plist` 与 `resources/rimeflow/InfoPlist.xcstrings`，
 不携带上游 Sparkle Feed/公钥，而是使用 RimeFlow 自己的 `SUFeedURL`
 （`https://github.com/tianwening/rimeflow/releases/latest/download/appcast-<arch>.xml`）
-和专用 EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；应用图标与菜单栏图标
-使用自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留
-上游 `Rime.icon`/`rime.pdf`。
-
+和专用 EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；应用图标与菜单栏模板
+分别使用自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，二者由
+`node scripts/build-brand-icons.mjs macos` 从同一字形定义一起生成；默认
+`RIMEFLOW_BUILD=0` 构建仍保留上游 `Rime.icon`/`rime.pdf`。
 安装脚本按 Bundle ID 退出旧的行云笺进程，注册并启用行云笺输入源。macOS 自行管理
 输入法菜单、光标旁徽标和相应的图标缓存。用户从输入法菜单主动选择行云笺。
 
@@ -315,6 +318,36 @@ RimeFlow 两种固定签名构建、PKG 载荷核验、arm64 CLI 启动和隔离
 `.github/workflows/client-squirrel.yml` 默认执行上游兼容 universal 构建，可通过
 `rimeflow_build=true` 触发双架构 RimeFlow 模式。详见 [testing.md](testing.md)。
 
+### 6.2 开发验证与快速迭代
+
+日常调皮肤、配色、字号、圆角、候选窗排版、方案、词库和键位，不要走 `make package` /
+`action-build.sh archive`。完整流程与各平台约定见
+[开发验证与打包规范](development-workflow.md)，macOS 上常用的轻量入口：
+
+- 只改皮肤/样式/配置：改 `~/Library/RimeFlow` 下的 `squirrel.custom.yaml`、
+  `default.custom.yaml`、`themes/*.yaml` 等，再执行
+  `"/Library/Input Methods/RimeFlow.app/Contents/MacOS/RimeFlow" --reload`；或在应用的
+  「外观与皮肤」窗口里用实时预览调参后点「应用」。不编译、不打包。
+- 改了 Swift 的 UI/逻辑：只做 Debug 构建与测试，产物在
+  `clients/macos/build/arm64/Build/Products/Debug/RimeFlow.app`，不生成 `.pkg`、
+  不替换系统应用：
+
+  ```sh
+  DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  RIMEFLOW_BUILD=1 RIMEFLOW_ALLOW_UNSIGNED=1 RIMEFLOW_REQUIRE_SYNC_CORE=1 \
+  RIMEFLOW_RIME_ICE_DIR="$PWD/build/resources/rime-ice" ARCHS=arm64 \
+  make -C clients/macos debug
+
+  bash clients/macos/scripts/verify-theme-store.sh
+  bash clients/macos/scripts/verify-theme-rime.sh \
+    clients/macos/build/arm64/Build/Products/Debug/RimeFlow.app
+  ```
+
+- 必须经过真实系统输入法链路才能确认时，可在用户明确授权后用 `make -C clients/macos install-debug`
+  直接装入 Debug 产物（会替换 `/Library/Input Methods/RimeFlow.app`，但不生成安装包）。
+- 只有用户确认效果后，或改动涉及输入源名称、图标、Bundle ID、TIS 注册、签名/公证、安装脚本等
+  系统级内容时，才执行上面的固定签名 `make package` 与发布校验。
+
 ## 7. Android / Trime
 
 ### 7.1 固定版本的精确要求
@@ -326,6 +359,10 @@ RimeFlow 两种固定签名构建、PKG 载荷核验、arm64 CLI 启动和隔离
 - Gradle Wrapper `9.8.1`
 - Python 3（OpenCC 词典生成）
 - 上游 CI 构建 ABI：`armeabi-v7a,arm64-v8a,x86,x86_64`
+
+行云笺构建默认使用 `io.github.tianwening.rimeflow`，调试版使用
+`io.github.tianwening.rimeflow.debug`。需要验证同文兼容构建时，可在 Gradle 命令中加
+`-PrimeflowBuild=false`，恢复 `com.osfans.trime` 及其 `.debug` 后缀。
 
 调试构建：
 

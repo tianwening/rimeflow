@@ -1,4 +1,4 @@
-name: Trime upstream build
+name: RimeFlow Android build
 
 on:
   workflow_call:
@@ -45,11 +45,23 @@ jobs:
         with:
           packages: "platform-tools cmake;4.1.2"
 
-      - name: Build Trime debug APK
+      - name: Build RimeFlow debug APK
         working-directory: clients/android
         run: make debug
 
-      - name: Upload unsigned debug APK artifact
+      - name: Check APK application ID
+        working-directory: clients/android
+        shell: bash
+        run: |
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            actual_id=$(apkanalyzer manifest application-id "$apk")
+            if [[ "$actual_id" != io.github.tianwening.rimeflow.debug ]]; then
+              echo "Unexpected application ID in $apk: $actual_id" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: rimeflow-trime-debug

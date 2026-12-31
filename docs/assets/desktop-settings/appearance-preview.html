@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行云笺 · 外观与皮肤 还原预览</title>
+<style>
+  :root {
+    --text: #191D29;
+    --secondary: #6B7385;
+    --accent: #375EE2;
+    --selected: #EAF0FF;
+    --hairline: rgba(25, 29, 41, 0.085);
+    --sidebar: #F6F7F9;
+    --card: #ffffff;
+    --blue: #0A7AFF;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: #EEF0F3;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 16px;
+    gap: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .window {
+    width: 1000px;
+    height: 700px;
+    flex: none;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 24px 60px rgba(20, 25, 40, 0.22), 0 2px 10px rgba(20, 25, 40, 0.12);
+    overflow: hidden;
+    display: flex;
+  }
+  .caption { font-size: 12px; color: #7C8394; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 200px;
+    flex: none;
+    background: var(--sidebar);
+    position: relative;
+  }
+  .traffic { position: absolute; left: 16px; top: 16px; display: flex; gap: 8px; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .traffic i:nth-child(1) { background: #FF5F57; }
+  .traffic i:nth-child(2) { background: #FEBC2E; }
+  .traffic i:nth-child(3) { background: #28C840; }
+  .brand { position: absolute; left: 20px; top: 64px; display: flex; gap: 10px; align-items: center; }
+  .brand .logo {
+    width: 46px; height: 46px; border-radius: 11px;
+    background: linear-gradient(180deg, #FBFBFB, #EFEFF1);
+    border: 1px solid rgba(25, 29, 41, 0.08);
+    box-shadow: 0 1px 3px rgba(20, 25, 40, 0.10);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 700; color: #17181C;
+  }
+  .brand .name { font-size: 20px; font-weight: 600; line-height: 1.15; }
+  .brand .sub { font-size: 11.5px; font-weight: 500; color: var(--secondary); margin-top: 3px; letter-spacing: 0.2px; }
+  .nav { position: absolute; left: 14px; top: 146px; width: 172px; display: flex; flex-direction: column; gap: 10px; }
+  .nav-item {
+    height: 36px; border-radius: 10px; padding: 0 12px;
+    display: flex; align-items: center; gap: 9px;
+    font-size: 13.5px; font-weight: 500; color: #1B1E28;
+  }
+  .nav-item svg { width: 16px; height: 16px; flex: none; }
+  .nav-item.active { background: var(--selected); color: var(--accent); }
+  .status-card {
+    position: absolute; left: 14px; bottom: 18px; width: 172px; height: 40px;
+    background: #fff; border: 1px solid var(--hairline); border-radius: 9px;
+    display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    font-size: 11.5px; font-weight: 500; color: var(--secondary);
+  }
+  .status-card .dot { width: 7px; height: 7px; border-radius: 50%; background: #9CA3AF; }
+  .status-card .chev { margin-left: auto; font-size: 16px; line-height: 1; }
+
+  /* Main */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+  .page-head { height: 62px; flex: none; display: flex; align-items: center; padding: 0 24px; }
+  .page-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: 0.2px; }
+  .page-head .back {
+    color: var(--accent); font-size: 12.5px; font-weight: 500; cursor: pointer;
+    margin-right: 16px; user-select: none;
+  }
+  .page-head .mode { margin-left: auto; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 40px 12px 24px; }
+  .scroll::-webkit-scrollbar { width: 7px; }
+  .scroll::-webkit-scrollbar-thumb { background: rgba(60, 60, 67, 0.45); border-radius: 4px; }
+  .scroll::-webkit-scrollbar-track { background: transparent; }
+  .foot {
+    height: 64px; flex: none; display: flex; align-items: center; gap: 10px;
+    padding: 0 24px; background: #fff;
+  }
+  .foot .status { flex: 1; font-size: 11.5px; color: var(--secondary); padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Buttons */
+  .btn {
+    height: 30px; padding: 0 13px; border-radius: 6px;
+    background: #ECECEF; border: 1px solid rgba(25, 29, 41, 0.08);
+    color: #1B1E28; font-size: 12.5px; font-family: inherit;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  }
+  .btn svg { width: 13px; height: 13px; }
+  .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn:disabled { color: #A0A4AD; cursor: default; }
+  .link { color: var(--accent); font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
+
+  /* Segmented */
+  .seg { display: inline-flex; background: #ECECEE; border-radius: 7px; padding: 2px; }
+  .seg button {
+    border: 0; background: transparent; font-family: inherit; font-size: 12.5px;
+    color: #3A3D45; height: 24px; padding: 0 12px; border-radius: 5px; cursor: pointer; white-space: nowrap;
+  }
+  .seg button.active { background: var(--blue); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+  .seg.mode { width: 236px; }
+  .seg.mode button { flex: 1; padding: 0; }
+  .seg.two { width: 148px; }
+  .seg.two button { flex: 1; padding: 0; }
+  .seg.wide { width: 224px; }
+  .seg.wide button { flex: 1; padding: 0; }
+  .seg.preset { width: 288px; }
+  .seg.preset button { flex: 1; padding: 0; }
+  .seg.notify { width: 250px; }
+  .seg.notify button { flex: 1; padding: 0; }
+
+  /* Popups */
+  select.popup {
+    appearance: none; -webkit-appearance: none;
+    height: 26px; border-radius: 6px; border: 1px solid rgba(25, 29, 41, 0.10);
+    background-color: #EDEDF0;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'><path d='M2.2 5.4 5 2.6l2.8 2.8M2.2 8.6 5 11.4l2.8-2.8' fill='none' stroke='%236B7385' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat: no-repeat; background-position: right 7px center;
+    padding: 0 22px 0 10px; font-family: inherit; font-size: 12.5px; color: #1B1E28; cursor: pointer;
+  }
+  select.popup.font { width: 210px; }
+  select.popup.size { width: 72px; }
+
+  /* Number control */
+  .num { display: inline-flex; align-items: center; gap: 5px; }
+  .num .box {
+    display: inline-flex; align-items: center; height: 26px; width: 56px;
+    border: 1px solid rgba(25, 29, 41, 0.12); border-radius: 6px; background: #fff;
+    padding-right: 1px;
+  }
+  .num .val { flex: 1; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; padding-right: 3px; }
+  .num .step { display: flex; flex-direction: column; width: 16px; }
+  .num .step button {
+    border: 0; background: transparent; padding: 0; height: 11px; line-height: 10px;
+    font-size: 6px; color: #6B7385; cursor: pointer; font-family: inherit;
+  }
+  .num .step button:hover { color: var(--text); }
+  .num .unit { font-size: 10.5px; color: var(--secondary); width: 14px; }
+
+  /* Switch */
+  .switch {
+    width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0;
+    background: #D9D9DD; position: relative; cursor: pointer; flex: none;
+    transition: background 0.15s ease;
+  }
+  .switch::after {
+    content: ""; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    transition: left 0.15s ease;
+  }
+  .switch.on { background: var(--blue); }
+  .switch.on::after { left: 18px; }
+
+  /* Cards / rows */
+  .card {
+    background: var(--card); border: 1px solid var(--hairline); border-radius: 10px;
+    overflow: hidden; flex: none;
+  }
+  .row { height: 42px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; position: relative; gap: 12px; }
+  .row + .row::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: var(--hairline); }
+  .row .label { font-size: 12.5px; color: var(--text); white-space: nowrap; }
+  .row .sub { font-size: 12px; color: var(--secondary); }
+  .dual-right { display: flex; align-items: center; gap: 8px; }
+  .note {
+    font-size: 11.5px; line-height: 1.45; color: var(--secondary);
+    padding: 8px 16px 12px; border-top: 1px solid var(--hairline);
+  }
+  .note.solo { border-top: 0; padding: 13px 16px; }
+  .field {
+    width: 360px; max-width: 100%; height: 26px; border: 1px solid rgba(25, 29, 41, 0.12); border-radius: 6px;
+    background: #fff; display: inline-flex; align-items: center; padding: 0 8px;
+    font-size: 11.5px; color: #1B1E28; white-space: pre;
+  }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .slider { display: flex; align-items: center; gap: 12px; }
+  .slider input[type="range"] { width: 210px; accent-color: var(--blue); }
+  .slider .pct { width: 46px; text-align: right; font-size: 12px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+
+  /* Section head */
+  .section-head { height: 30px; display: flex; align-items: center; margin-top: 16px; margin-bottom: 4px; }
+  .section-head h2 { margin: 0 16px 0 2px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .section-head .hint { font-size: 11.5px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .section-head .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; padding-right: 2px; }
+
+  /* Skins */
+  .skin-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .skin {
+    height: 80px; background: #fff; border: 1px solid var(--hairline); border-radius: 10px;
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 7px; cursor: pointer; user-select: none; padding: 0;
+  }
+  .skin.selected { background: var(--selected); border: 1.5px solid var(--accent); }
+  .skin .name { font-size: 11.5px; color: #1B1E28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 92%; }
+  .skin.selected .name { color: var(--accent); font-weight: 600; }
+  .skin .badge {
+    position: absolute; right: 7px; top: 7px; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center;
+  }
+  .swatch { position: relative; width: 42px; height: 30px; flex: none; }
+  .swatch i { position: absolute; top: 1px; width: 28px; height: 28px; border-radius: 50%; display: block; }
+  .swatch .b { left: 13px; }
+  .swatch .a { left: 1px; }
+  .skin.add-skin { border: 1px dashed rgba(25, 29, 41, 0.20); color: var(--secondary); }
+  .skin.add-skin .plus { font-size: 20px; line-height: 1; color: var(--secondary); }
+  .skin.add-skin .name { color: var(--secondary); }
+
+  /* Preview */
+  .preview {
+    border-radius: 14px; border: 1px solid rgba(25, 29, 41, 0.09);
+    background: linear-gradient(180deg, #F1F4F9, #E4E8EE);
+    height: 280px; padding: 12px 16px 8px; position: relative; overflow: hidden; flex: none;
+    display: flex; flex-direction: column;
+  }
+  .preview.dark { background: linear-gradient(180deg, #212528, #181A1E); border-color: rgba(255, 255, 255, 0.10); }
+  .preview .cap { display: flex; align-items: center; gap: 8px; height: 18px; font-size: 11.5px; font-weight: 500; color: var(--secondary); }
+  .preview.dark .cap { color: rgba(255, 255, 255, 0.55); }
+  .preview .cap svg { width: 13px; height: 13px; }
+  .preview .expand { position: absolute; right: 16px; top: 11px; color: var(--accent); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+  .preview.dark .expand { color: #8FB0FF; }
+  .preview .pbody { padding-left: 10px; margin-top: 6px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .preview.vertical .pbody { justify-content: flex-start; }
+  .preview .input { margin-top: 0; font-weight: 500; color: #1D2026; line-height: 20px; }
+  .preview.dark .input { color: #E7EBF2; }
+  .cand {
+    display: block; width: fit-content; max-width: 100%; margin-top: 6px; max-height: 210px;
+    padding: 9px 13px 10px; box-shadow: 0 2px 8px rgba(20, 25, 40, 0.07);
+    overflow: hidden;
+  }
+  .cand.anim { animation: candIn 0.16s ease-out; }
+  @keyframes candIn { from { opacity: 0.25; } }
+  .cand .preedit { margin-bottom: 2px; line-height: 1.35; }
+  .cand .items { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+  .cand .ci { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; line-height: 1.3; padding: 2px 8px; border-radius: var(--hlr, 9px); }
+  .cand .ci .cm { opacity: 0.52; margin-left: 1px; }
+  .cand .ci.hl { background: var(--hl); color: #fff; }
+  .cand .ci.hl .cm { opacity: 0.92; }
+  .cand.vertical .items { flex-direction: column; align-items: stretch; gap: 8px; }
+  .cand.vertical .ci { align-self: flex-start; }
+  .cand.vertical .ci.hl { align-self: stretch; }
+  .cand .paging { color: rgba(0, 0, 0, 0.5); font-size: 13px; }
+  .cand.dark .paging { color: rgba(255, 255, 255, 0.55); }
+  .cand .paging.h { margin-left: 4px; }
+  .cand.vertical .paging { text-align: center; margin-top: 4px; font-size: 11px; }
+  .cand .more { text-align: center; margin-top: 3px; font-size: 10.5px; opacity: 0.62; letter-spacing: 0.2px; }
+
+  /* Split layout: 皮肤 left, 候选窗 right */
+  .split { display: flex; align-items: flex-start; gap: 16px; margin-top: 12px; }
+  .col-left { width: 404px; flex: none; min-width: 0; }
+  .col-right { flex: 1; min-width: 0; }
+  .split .section-head { margin: 0 0 4px; }
+  .col-left .skin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* Tabs */
+  .tabbar { display: flex; height: 42px; border-bottom: 1px solid var(--hairline); margin-top: 6px; flex: none; }
+  .tab {
+    width: 96px; height: 42px; border: 0; background: none; padding: 0 2px 1px; text-align: left;
+    font-family: inherit; font-size: 12.5px; color: #4A4F5C; cursor: pointer; position: relative;
+  }
+  .tab.active { color: var(--accent); font-weight: 600; }
+  .tab.active::after { content: ""; position: absolute; left: 2px; right: 20px; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .tab-body { padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+  <div class="window" id="window">
+    <aside class="sidebar">
+      <div class="traffic"><i></i><i></i><i></i></div>
+      <div class="brand">
+        <div class="logo">文</div>
+        <div>
+          <div class="name">行云笺</div>
+          <div class="sub">RimeFlow</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <div class="nav-item active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 0-18c4.97 0 9 3.58 9 8 0 2.5-2 4-4 4h-1.5a1.5 1.5 0 0 0-1 2.6c.5.4.6 1 .3 1.6-.4.8-1.2 1.8-2.8 1.8Z"/><circle cx="7.5" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="8" r="1" fill="currentColor" stroke="none"/></svg>
+          外观与皮肤
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+          输入规则
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M4 5.5V19"/><path d="M9 7h6"/></svg>
+          词库管理
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="13" height="17" rx="2"/><path d="M10 4V3h5v1"/><path d="M9.5 9h6M9.5 13h6"/><path d="M4 7v11"/></svg>
+          剪贴板
+        </div>
+      </nav>
+      <div class="status-card">
+        <span class="dot"></span>未配对<span class="chev">›</span>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="page-head" id="head"></header>
+      <section class="scroll" id="scroll"></section>
+      <footer class="foot" id="foot"></footer>
+    </main>
+  </div>
+  <p class="caption">HTML 还原预览 · 交互原型，与 macOS Debug 构建对齐，不代表真实客户端行为</p>
+
+<script>
+  const SKINS = [
+    { title: '宣纸 / 墨夜', accent: '#B0452F', dark: '#2B2F3A' },
+    { title: '海盐 / 深海', accent: '#2A7DB8', dark: '#1E3A56' },
+    { title: '青岚 / 松夜', accent: '#2F7F66', dark: '#2A443E' },
+    { title: '霞光 / 暮紫', accent: '#B43C66', dark: '#4B3050' },
+    { title: '原生蓝 / 暗夜蓝', accent: '#1878E8', dark: '#1E5090' },
+  ];
+  const FONTS = ['苹方 · 中黑（默认）', '苹方 · 常规', '思源黑体', '霞鹜文楷', '系统默认'];
+  const TABS = [
+    ['text', '文字与格式'],
+    ['layout', '排列与间距'],
+    ['effects', '边框与效果'],
+    ['behavior', '显示与行为'],
+  ];
+  const RANGES = {
+    fontPoint: [12, 28],
+    labelFontPoint: [9, 22],
+    commentFontPoint: [9, 22],
+    lineSpacing: [0, 24],
+    preeditSpacing: [0, 24],
+    cornerRadius: [0, 24],
+    hilitedCornerRadius: [0, 20],
+    borderWidth: [0, 8],
+    borderHeight: [0, 8],
+    shadowSize: [0, 12],
+    pageSize: [3, 9],
+  };
+  const DEFAULTS = {
+    mode: 'system',
+    layout: 'horizontal',
+    pageSize: 7,
+    skin: 0,
+    fontFace: 0,
+    fontPoint: 16,
+    labelFontPoint: 14,
+    commentFontPoint: 16,
+    formatPreset: 2,
+    candidateFormat: '[label]  [candidate] [comment]',
+    lineSpacing: 10,
+    preeditSpacing: 8,
+    cornerRadius: 13,
+    hilitedCornerRadius: 9,
+    borderWidth: 0,
+    borderHeight: 0,
+    alphaPercent: 100,
+    shadowSize: 0,
+    translucency: false,
+    inlinePreedit: false,
+    inlineCandidate: false,
+    showPaging: false,
+    memorizeSize: true,
+    notificationMode: 'smart',
+  };
+  const FORMAT_TEMPLATES = {
+    0: '[label] [candidate]',
+    1: '[label]. [candidate]',
+    2: '[label]  [candidate] [comment]',
+  };
+
+  let saved = { ...DEFAULTS };
+  let draft = { ...DEFAULTS };
+  let page = 'common';
+  let tab = 'text';
+  let animPreview = false;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const isDirty = () => JSON.stringify(draft) !== JSON.stringify(saved);
+  const isDark = () => {
+    if (draft.mode === 'dark') return true;
+    if (draft.mode === 'light') return false;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  };
+
+  /* ---------- preview ---------- */
+  function previewHTML() {
+    const dark = isDark();
+    const skin = SKINS[draft.skin];
+    const hl = dark ? '#C2462F' : skin.accent;
+    const fs = draft.fontPoint;
+    const ls = draft.labelFontPoint;
+    const cs = draft.commentFontPoint;
+    const vertical = draft.layout === 'vertical';
+    const inline = draft.inlinePreedit;
+
+    let input = '<span>我们约好 </span>';
+    if (inline) {
+      input += `<span style="text-decoration:underline;text-underline-offset:3px;text-decoration-color:${skin.accent}">${draft.inlineCandidate ? '时间' : 'shijian'}</span>`;
+    } else {
+      input += `<span style="color:${dark ? '#FF7A66' : skin.accent};font-weight:400">|</span>`;
+    }
+
+    const all = [
+      ['时间', "shi'jian"], ['事件', 'shi'], ['实践', ''], ['世界', ''],
+      ['试件', ''], ['世间', ''], ['视界', ''], ['视线', ''], ['失眠', ''],
+    ];
+    const shown = all.slice(0, draft.pageSize);
+    const gap = vertical ? Math.max(6, draft.lineSpacing) : 10;
+    let visible = shown;
+    let more = 0;
+    if (vertical) {
+      const maxH = 212;
+      const header = 20 + (inline ? 0 : Math.ceil(fs * 1.35) + 2);
+      const rowBlock = Math.ceil(fs * 1.3) + 4;
+      const h = (n, extra) => header + n * rowBlock + Math.max(0, n - 1) * gap + extra;
+      if (h(shown.length, 0) > maxH) {
+        let n = shown.length;
+        while (n > 1 && h(n, 16) > maxH) n -= 1;
+        if (h(n, 16) <= maxH) {
+          more = shown.length - n;
+        } else {
+          while (n > 1 && h(n, 0) > maxH) n -= 1;
+        }
+        visible = shown.slice(0, n);
+      }
+    }
+    const items = visible.map(([word, comment], i) => `
+      <span class="ci${i === 0 ? ' hl' : ''}" style="font-size:${fs}px">
+        <span class="lb" style="font-size:${ls}px">${i + 1}</span><span>${word}</span>${
+          comment ? `<span class="cm" style="font-size:${Math.max(10, cs - 2)}px">${comment}</span>` : ''
+        }
+      </span>`).join('');
+
+    const preedit = inline ? '' : `<div class="preedit" style="font-size:${fs}px">shi jian</div>`;
+    let paging = '';
+    if (more > 0) {
+      paging = `<div class="more">▼ 还有 ${more} 个</div>`;
+    } else if (draft.showPaging) {
+      paging = vertical ? '<div class="paging">▲  ▼</div>' : '<span class="paging h">‹ ›</span>';
+    }
+    const shadow = draft.shadowSize > 0
+      ? `box-shadow: 0 ${(draft.shadowSize / 3).toFixed(1)}px ${draft.shadowSize * 1.4}px rgba(20,25,40,.16);`
+      : '';
+    const candStyle = [
+      `background:${dark ? '#1D2027' : '#FFFCF3'}`,
+      `color:${dark ? '#E7E9EE' : '#1B1D22'}`,
+      `border-radius:${draft.cornerRadius}px`,
+      `opacity:${draft.alphaPercent / 100}`,
+      `--hl:${hl}`,
+      `--hlr:${draft.hilitedCornerRadius}px`,
+      shadow,
+    ].join(';');
+    const anim = animPreview ? ' anim' : '';
+    animPreview = false;
+
+    return `
+      <div class="preview${dark ? ' dark' : ''}${vertical ? ' vertical' : ''}">
+        <div class="cap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>实时预览</span>
+        </div>
+        <span class="expand">放大查看</span>
+        <div class="pbody">
+          <div class="input" style="font-size:${Math.min(fs, 15)}px">${input}</div>
+          <div class="cand${vertical ? ' vertical' : ''}${dark ? ' dark' : ''}${anim}" style="${candStyle};gap:${gap}px">
+            ${preedit}
+            <div class="items" style="gap:${gap}px">${items}${paging}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /* ---------- controls ---------- */
+  function seg(cls, key, options, value) {
+    return `<div class="seg ${cls}">` + options.map(([v, label]) =>
+      `<button class="${String(v) === String(value) ? 'active' : ''}" data-set="${key}:${v}">${label}</button>`
+    ).join('') + '</div>';
+  }
+  function num(key) {
+    return `<div class="num"><span class="box"><span class="val">${draft[key]}</span><span class="step"><button data-step="${key}:1" aria-label="增加">▲</button><button data-step="${key}:-1" aria-label="减少">▼</button></span></span><span class="unit">px</span></div>`;
+  }
+  function sw(key, label) {
+    return `<button class="switch${draft[key] ? ' on' : ''}" data-toggle="${key}" aria-label="${esc(label)}" aria-pressed="${!!draft[key]}"></button>`;
+  }
+  function row(label, control) {
+    return `<div class="row"><span class="label">${label}</span>${control}</div>`;
+  }
+  function toggleRow(key, label) {
+    return `<div class="row"><span class="label">${esc(label)}</span>${sw(key, label)}</div>`;
+  }
+  function pageSizeSelect() {
+    return `<select class="popup size" data-model="pageSize">` + [3, 4, 5, 6, 7, 8, 9].map((n) =>
+      `<option value="${n}"${n === draft.pageSize ? ' selected' : ''}>${n}</option>`).join('') + '</select>';
+  }
+  function fontSelect() {
+    return `<select class="popup font" data-model="fontFace">` + FONTS.map((name, i) =>
+      `<option value="${i}"${i === draft.fontFace ? ' selected' : ''}>${name}</option>`).join('') + '</select>';
+  }
+
+  /* ---------- pages ---------- */
+  function renderCommon() {
+    const cards = SKINS.map((s, i) => `
+      <div class="skin${i === draft.skin ? ' selected' : ''}" data-skin="${i}">
+        ${i === draft.skin ? '<span class="badge">✓</span>' : ''}
+        <span class="swatch"><i class="b" style="background:${s.dark}"></i><i class="a" style="background:${s.accent}"></i></span>
+        <span class="name">${s.title}</span>
+      </div>`).join('') + `
+      <div class="skin add-skin"><span class="plus">＋</span><span class="name">自定义</span></div>`;
+
+    return `
+      <div id="previewWrap">${previewHTML()}</div>
+      <div class="split">
+        <div class="col-left">
+          <div class="section-head">
+            <h2>皮肤</h2>
+            <span class="hint">内置只读</span>
+            <div class="actions">
+              <button class="btn sm">复制当前皮肤</button>
+              <button class="btn sm" disabled>编辑</button>
+              <button class="btn sm" disabled>删除</button>
+            </div>
+          </div>
+          <div class="skin-grid">${cards}</div>
+        </div>
+        <div class="col-right">
+          <div class="section-head">
+            <h2>候选窗</h2>
+            <div class="actions"><span class="link" data-act="advanced">高级设置 ›</span></div>
+          </div>
+          <div class="card">
+            ${row('候选排列', seg('two', 'layout', [['horizontal', '横向'], ['vertical', '竖向']], draft.layout))}
+            ${row('每页候选数', pageSizeSelect())}
+            ${row('候选字体', fontSelect())}
+            ${row('字号', num('fontPoint'))}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function tabText() {
+    return `
+      <div class="card">
+        <div class="row">
+          <span class="label">候选字体</span>
+          <div class="dual-right">${fontSelect()}<span class="sub">字号</span>${num('fontPoint')}</div>
+        </div>
+        ${row('序号字号', num('labelFontPoint'))}
+        ${row('注解字号', num('commentFontPoint'))}
+      </div>
+      <div class="card">
+        ${row('格式预设', seg('preset', 'formatPreset', [[0, '1 词'], [1, '1. 词'], [2, '1 词 注'], [3, '自定义']], draft.formatPreset))}
+        <div class="row"><span class="label">格式模板</span><span class="field mono">${esc(draft.candidateFormat)}</span></div>
+        <div class="note">可用占位符：[label]、[candidate]、[comment] 与空格。候选字号 12–28，序号与注解 9–22。</div>
+      </div>`;
+  }
+
+  function tabLayout() {
+    return `
+      <div class="card">
+        ${row('候选排列', seg('two', 'layout', [['horizontal', '横向'], ['vertical', '竖向']], draft.layout))}
+        ${row('每页候选数', pageSizeSelect())}
+        ${row('候选行距', num('lineSpacing'))}
+        ${row('编码间距', num('preeditSpacing'))}
+        <div class="note">以上设置对当前客户端生效。Windows 的竖排、对齐、边距等平台专属项由 Windows 设置中心保存，macOS 不会覆盖它们。</div>
+      </div>`;
+  }
+
+  function tabEffects() {
+    return `
+      <div class="card">
+        ${row('面板圆角', num('cornerRadius'))}
+        ${row('选中圆角', num('hilitedCornerRadius'))}
+        ${row('边框宽度', num('borderWidth'))}
+        ${row('边框高度', num('borderHeight'))}
+      </div>
+      <div class="card">
+        <div class="row">
+          <span class="label">面板不透明度</span>
+          <div class="slider">
+            <input type="range" id="alphaSlider" min="50" max="100" value="${draft.alphaPercent}">
+            <span class="pct" id="alphaVal">${draft.alphaPercent}%</span>
+          </div>
+        </div>
+        ${row('高亮阴影', num('shadowSize'))}
+        ${toggleRow('translucency', '半透明毛玻璃')}
+      </div>`;
+  }
+
+  function tabBehavior() {
+    return `
+      <div class="card">
+        ${row('编码显示位置', seg('wide', 'inlinePreedit', [[true, '输入框内'], [false, '候选窗顶部']], draft.inlinePreedit))}
+        <div class="note">自定义 app_options 规则可能单独覆盖此项。</div>
+      </div>
+      <div class="card">
+        ${toggleRow('inlineCandidate', '在输入框中预览候选词')}
+        ${toggleRow('showPaging', '显示翻页箭头')}
+        ${toggleRow('memorizeSize', '记忆候选窗尺寸（减少输入时左右跳动）')}
+      </div>
+      <div class="card">
+        ${row('状态提示', seg('notify', 'notificationMode', [['smart', '智能'], ['always', '始终'], ['off', '关闭']], draft.notificationMode))}
+      </div>
+      <div class="card">
+        <div class="note solo">以上均为 macOS 原生能力。Windows 的悬停、滚轮翻页、点击截屏、托盘显示、增强定位与独立暗色主题保留在 Windows 设置页中。</div>
+      </div>`;
+  }
+
+  function renderAdvanced() {
+    const tabs = `<div class="tabbar">` + TABS.map(([key, label]) =>
+      `<button class="tab${key === tab ? ' active' : ''}" data-tab="${key}">${label}</button>`).join('') + '</div>';
+    const body = tab === 'text' ? tabText() : tab === 'layout' ? tabLayout() : tab === 'effects' ? tabEffects() : tabBehavior();
+    return `<div id="previewWrap">${previewHTML()}</div>${tabs}<div class="tab-body">${body}</div>`;
+  }
+
+  function headerHTML() {
+    const mode = seg('mode', 'mode', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']], draft.mode);
+    if (page === 'advanced') {
+      return `<span class="back" data-act="back">‹ 常用设置</span><h1>高级设置</h1><div class="mode">${mode}</div>`;
+    }
+    return `<h1>外观与皮肤</h1><div class="mode">${mode}</div>`;
+  }
+
+  function footerHTML() {
+    const dirty = isDirty();
+    return `
+      <button class="btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h5l2 2h8A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z"/></svg>
+        打开主题目录
+      </button>
+      <button class="btn" data-act="reset">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>
+        恢复默认
+      </button>
+      <span class="status">${dirty ? '预览尚未应用；点击「应用」后写入配置并生效。' : '当前预览与已生效配置一致。'}</span>
+      <button class="btn" data-act="cancel"${dirty ? '' : ' disabled'}>取消</button>
+      <button class="btn${dirty ? ' primary' : ''}" data-act="apply"${dirty ? '' : ' disabled'}>应用</button>`;
+  }
+
+  function render() {
+    $('head').innerHTML = headerHTML();
+    $('scroll').innerHTML = page === 'advanced' ? renderAdvanced() : renderCommon();
+    $('foot').innerHTML = footerHTML();
+  }
+
+  function syncFooter() {
+    $('foot').innerHTML = footerHTML();
+  }
+
+  function refreshPreview() {
+    const wrap = $('previewWrap');
+    if (wrap) wrap.innerHTML = previewHTML();
+  }
+
+  /* ---------- events ---------- */
+  function parseValue(raw) {
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw);
+    return raw;
+  }
+
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-act],[data-set],[data-step],[data-toggle],[data-skin],[data-tab]');
+    if (!target) return;
+
+    if (target.dataset.act === 'advanced') { page = 'advanced'; tab = 'text'; render(); $('scroll').scrollTop = 0; return; }
+    if (target.dataset.act === 'back') { page = 'common'; render(); $('scroll').scrollTop = 0; return; }
+    if (target.dataset.act === 'apply') { saved = { ...draft }; render(); return; }
+    if (target.dataset.act === 'cancel') { draft = { ...saved }; render(); return; }
+    if (target.dataset.act === 'reset') { draft = { ...DEFAULTS, skin: draft.skin }; render(); return; }
+    if (target.dataset.tab) { tab = target.dataset.tab; render(); return; }
+    if (target.dataset.skin !== undefined) { draft.skin = Number(target.dataset.skin); render(); return; }
+    if (target.dataset.toggle) {
+      draft[target.dataset.toggle] = !draft[target.dataset.toggle];
+      animPreview = true;
+      render();
+      return;
+    }
+    if (target.dataset.set) {
+      const idx = target.dataset.set.indexOf(':');
+      const key = target.dataset.set.slice(0, idx);
+      const value = parseValue(target.dataset.set.slice(idx + 1));
+      draft[key] = value;
+      if (key === 'formatPreset' && FORMAT_TEMPLATES[value] !== undefined) {
+        draft.candidateFormat = FORMAT_TEMPLATES[value];
+      }
+      animPreview = true;
+      render();
+      return;
+    }
+    if (target.dataset.step) {
+      const [key, deltaRaw] = target.dataset.step.split(':');
+      const range = RANGES[key];
+      if (!range) return;
+      draft[key] = Math.min(range[1], Math.max(range[0], draft[key] + Number(deltaRaw)));
+      animPreview = true;
+      render();
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches('select[data-model]')) return;
+    draft[el.dataset.model] = Number(el.value);
+    animPreview = true;
+    render();
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'alphaSlider') return;
+    draft.alphaPercent = Number(e.target.value);
+    const label = $('alphaVal');
+    if (label) label.textContent = draft.alphaPercent + '%';
+    refreshPreview();
+    syncFooter();
+  });
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => { if (draft.mode === 'system' && page !== 'advanced') refreshPreview(); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+  }
+
+  render();
+</script>
+</body>
+</html>

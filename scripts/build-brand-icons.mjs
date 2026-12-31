@@ -5,7 +5,7 @@
 //
 //   node scripts/build-brand-icons.mjs            # everything
 //   node scripts/build-brand-icons.mjs docs       # docs/assets/branding only
-//   node scripts/build-brand-icons.mjs macos      # clients/macos icns + Icon Composer
+//   node scripts/build-brand-icons.mjs macos      # clients/macos icns + menu-bar PDF
 //   node scripts/build-brand-icons.mjs windows    # clients/windows ico
 //   node scripts/build-brand-icons.mjs android    # clients/android launcher icons
 //
@@ -215,6 +215,37 @@ ${glyphMarkup()}
 `;
 }
 
+// macOS input methods use a compact, template-style PDF for the menu-bar
+// item. Keep its 22×16 pt canvas and the same centerline geometry as the
+// app icon so the menu symbol cannot drift from the current brand glyph.
+function menuBarSvg() {
+  const box = glyphBBox();
+  const halfStroke = GLYPH_STROKE / 2;
+  const outer = {
+    minX: box.minX - halfStroke,
+    minY: box.minY - halfStroke,
+    maxX: box.maxX + halfStroke,
+    maxY: box.maxY + halfStroke,
+  };
+  const width = outer.maxX - outer.minX;
+  const height = outer.maxY - outer.minY;
+  const pageWidth = 22;
+  const pageHeight = 16;
+  const horizontalInset = 1;
+  const verticalInset = 0.4;
+  const scale = Math.min(
+    (pageWidth - horizontalInset * 2) / width,
+    (pageHeight - verticalInset * 2) / height,
+  );
+  const translateX = pageWidth / 2 - ((outer.minX + outer.maxX) / 2) * scale;
+  const translateY = pageHeight / 2 - ((outer.minY + outer.maxY) / 2) * scale;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${pageWidth}" height="${pageHeight}" viewBox="0 0 ${pageWidth} ${pageHeight}" role="img" aria-label="RimeFlow 菜单栏图标（「文」）">
+  <g fill="#000000" stroke="#000000" ${GLYPH_STROKE_ATTRIBUTES} transform="translate(${round(translateX)} ${round(translateY)}) scale(${Number(scale.toFixed(6))})">
+${glyphMarkup()}
+  </g>
+</svg>`;
+}
+
 // Same glyph on the full 1024 canvas, so the Icon Composer art layers keep
 // identical placement in the light, dark and tinted variants.
 function monoCanvasSvg() {
@@ -383,6 +414,30 @@ function buildMacos(workDir) {
     "-o",
     join(macosDir, "resources/RimeFlow.icns"),
   ]);
+
+  const menuHtml = join(workDir, "rimeflow-menu-icon.html");
+  const menuPdf = join(workDir, "rimeflow.pdf");
+  writeFileSync(
+    menuHtml,
+    `<!doctype html><html><head><meta charset="utf-8"><title>RimeFlow menu bar icon</title><style>
+@page { size: 22pt 16pt; margin: 0; }
+html, body { width: 22pt; height: 16pt; margin: 0; padding: 0; overflow: hidden; background: transparent; }
+svg { display: block; width: 22pt; height: 16pt; }
+</style></head><body>${menuBarSvg()}</body></html>`,
+  );
+  execFileSync(
+    chrome,
+    [
+      "--headless",
+      "--disable-gpu",
+      "--hide-scrollbars",
+      "--no-pdf-header-footer",
+      `--print-to-pdf=${menuPdf}`,
+      `file://${menuHtml}`,
+    ],
+    { stdio: "ignore" },
+  );
+  writeFileSync(join(macosDir, "resources/rimeflow.pdf"), readFileSync(menuPdf));
 }
 
 function buildWindows(workDir) {

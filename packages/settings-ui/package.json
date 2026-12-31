@@ -1,0 +1,13 @@
+{
+  "name": "@rimeflow/settings-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared offline appearance and skin settings UI for RimeFlow clients.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "verify": "node scripts/verify.mjs",
+    "preview": "node scripts/build.mjs && node scripts/serve.mjs"
+  }
+}

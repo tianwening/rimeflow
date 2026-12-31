@@ -1,0 +1,3587 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>外观与皮肤</title>
+    <style>
+      :root {
+  color-scheme: light dark;
+  --page-bg: #eef0f4;
+  --surface: #ffffff;
+  --surface-soft: #fafbfc;
+  --surface-muted: #f3f5f8;
+  --rail: #eceef2;
+  --rail-selected: #ffffff;
+  --text: #20232c;
+  --text-strong: #171b24;
+  --muted: #737c8d;
+  --faint: #98a1b1;
+  --line: #e7e9ee;
+  --line-strong: #d7dce6;
+  --accent: #347ff0;
+  --accent-hover: #246fe1;
+  --accent-soft: #e9f1ff;
+  --accent-ink: #2f63d9;
+  --danger: #c7353d;
+  --success: #228465;
+  --shadow-sheet: 0 18px 45px #16203812, 0 2px 6px #1620380b;
+  --shadow-dialog: 0 24px 65px #10182833, 0 2px 8px #10182814;
+  font-synthesis: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-bg: #111318;
+    --surface: #191c23;
+    --surface-soft: #1f232c;
+    --surface-muted: #232832;
+    --rail: #262b35;
+    --rail-selected: #323846;
+    --text: #e8ebf2;
+    --text-strong: #f3f5f9;
+    --muted: #9aa4b7;
+    --faint: #737d90;
+    --line: #2c313c;
+    --line-strong: #3a4150;
+    --accent: #86a8ff;
+    --accent-hover: #9ab7ff;
+    --accent-soft: #243354;
+    --accent-ink: #a8c1ff;
+    --danger: #f07880;
+    --success: #69c7a5;
+    --shadow-sheet: 0 20px 55px #00000033, 0 1px 0 #ffffff0a inset;
+    --shadow-dialog: 0 26px 70px #00000066, 0 1px 0 #ffffff10 inset;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--page-bg);
+  color: var(--text);
+  font: 13px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+select {
+  cursor: pointer;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+.skin:focus-visible {
+  outline: 2px solid #7da7f5;
+  outline-offset: 2px;
+}
+
+.app {
+  width: 100%;
+  height: 100%;
+  padding: 18px 22px 16px;
+  opacity: 1;
+  transition: opacity 0.16s ease;
+}
+
+.app.is-loading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sheet {
+  width: min(100%, 980px);
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sheet);
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 24px 10px;
+  flex: none;
+}
+
+.sheetHead h1 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+}
+
+.sheetBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 24px 18px;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.sheetBody::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sheetBody::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.sheetInner {
+  min-width: 0;
+}
+
+.sheetFoot {
+  flex: none;
+  min-height: 58px;
+  padding: 11px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.footerLeft,
+.footerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.footerStatus {
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.footerStatus.is-error {
+  color: var(--danger);
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.footerStatus.is-success {
+  color: var(--success);
+}
+
+.textButton,
+.addSkin,
+.stageLink,
+.advancedLink,
+.iconButton,
+.pagerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.textButton {
+  height: 30px;
+  padding: 0 9px;
+}
+
+.textButton:hover,
+.addSkin:hover,
+.iconButton:hover,
+.pagerButton:hover:enabled {
+  background: var(--accent-soft);
+}
+
+.textButton:disabled,
+.addSkin:disabled,
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.addSkin {
+  height: 26px;
+  padding: 0 6px;
+  margin-left: 4px;
+  gap: 3px;
+}
+
+.addSkin svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--rail);
+}
+
+.group button {
+  height: 25px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.group button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 1px 2px #00000014;
+}
+
+.modeGroup {
+  flex: none;
+}
+
+.modeGroup button {
+  flex: 1;
+}
+
+.modeGroup button[aria-pressed="true"] {
+  background: var(--rail-selected);
+  color: var(--text-strong);
+  box-shadow: 0 1px 2px #1a24331a;
+}
+
+.previewMount {
+  min-width: 0;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 280px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #f0f4f8 10%, #faf8f3 66%, #e7eff2);
+  box-shadow: inset 0 0 0 1px #27314a14;
+  color: #282d38;
+  --stage-ui: #526074;
+  --stage-ui-muted: #7d889b;
+  --accent: #347ff0;
+  --contrast: #ffffff;
+  --panel: #ffffff;
+  --ink: #20232c;
+  --label: #707988;
+  --comment: #87909f;
+  --panel-radius: 13px;
+  --panel-border-width: 1px;
+  --panel-border-color: #dfe3ea;
+  --panel-shadow-y: 9px;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.stage.dark {
+  color: #ececf1;
+  background: linear-gradient(150deg, #1b232e, #283341);
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+  --stage-ui: #c4cfde;
+  --stage-ui-muted: #94a2b7;
+  --panel-border-color: #3a4251;
+}
+
+.stage.compact {
+  height: 214px;
+  background: linear-gradient(155deg, #eef2f7, #e4e9f1);
+}
+
+.stage.dark.compact {
+  background: linear-gradient(155deg, #1c232d, #161b22);
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.stageTop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 44px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.previewIdentity {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  color: var(--stage-ui);
+  font-size: 12px;
+}
+
+.previewIdentity svg {
+  flex: none;
+  opacity: 0.82;
+}
+
+.previewIdentity b {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.stageLink {
+  flex: none;
+  height: 28px;
+  padding: 0 3px;
+  gap: 5px;
+  color: #3766d7;
+}
+
+.stage.dark .stageLink {
+  color: #a4beff;
+}
+
+.stageLink:hover {
+  text-decoration: underline;
+}
+
+.stageInput {
+  position: absolute;
+  z-index: 1;
+  left: 57px;
+  top: 52px;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 100px);
+  font-size: 15px;
+  line-height: 24px;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.stageInput .tail {
+  margin-left: 2px;
+  opacity: 0.56;
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 18px;
+  margin: 0 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.stage.compact .stageInput {
+  left: 28px;
+  top: 44px;
+  max-width: calc(100% - 56px);
+}
+
+.sample {
+  position: absolute;
+  z-index: 1;
+  left: 104px;
+  top: 82px;
+  right: 22px;
+  bottom: 16px;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.stage.compact .sample {
+  left: 28px;
+  right: 14px;
+  top: 72px;
+  bottom: 12px;
+}
+
+.panel {
+  max-width: 100%;
+  width: max-content;
+  overflow: hidden;
+  padding: 10px 12px;
+  border-radius: var(--panel-radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--panel-border-width) var(--panel-border-color),
+    0 var(--panel-shadow-y) 22px #171e2b14, 0 1px 4px #171e2b10;
+  font-weight: 500;
+  line-height: 1.28;
+}
+
+.stage.dark .panel {
+  box-shadow: inset 0 0 0 var(--panel-border-width) var(--panel-border-color),
+    0 var(--panel-shadow-y) 22px #00000038, 0 1px 4px #00000030;
+}
+
+.panelPreedit {
+  margin: 0 0 5px 4px;
+  color: var(--ink);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.candidateList {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.stage.vertical .candidateList {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.stage.vertical .panel {
+  padding-block: 8px;
+}
+
+.entry {
+  display: inline-flex;
+  align-items: baseline;
+  flex: none;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.entry.is-selected,
+.entry.chosen {
+  background: var(--accent);
+  color: var(--contrast);
+}
+
+.entry.is-selected small,
+.entry.is-selected em,
+.entry.chosen small,
+.entry.chosen em {
+  color: inherit;
+  opacity: 0.92;
+}
+
+.entry small {
+  font-size: 0.84em;
+  color: var(--label);
+}
+
+.entry em {
+  font-style: normal;
+  font-size: 0.85em;
+  color: var(--comment);
+}
+
+.more {
+  flex: none;
+  color: var(--label);
+  font-size: 11.5px;
+  line-height: 17px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.stage.vertical .more {
+  margin-top: 1px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 18px;
+}
+
+.skinPanel,
+.candidatePanel {
+  min-width: 0;
+}
+
+.sectionHead {
+  min-height: 32px;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionHead h2 {
+  margin: 0;
+  flex: none;
+  white-space: nowrap;
+  color: var(--text-strong);
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.skinHint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.skinActions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+}
+
+.skinActions .textButton {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+
+.pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 3px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+
+.pager[hidden] {
+  display: none;
+}
+
+.pagerButton {
+  width: 24px;
+  height: 24px;
+  font-size: 17px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.pagerButton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.pagerLabel {
+  min-width: 36px;
+  text-align: center;
+}
+
+.skinGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 80px);
+  gap: 10px;
+  min-height: 170px;
+}
+
+.skin {
+  position: relative;
+  min-width: 0;
+  height: 80px;
+  padding: 8px 7px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.skin:hover {
+  border-color: #a9b9dc;
+}
+
+.skin[aria-pressed="true"] {
+  border-color: #4268ed;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.skin[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #365edc;
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.skin.applied:not([aria-pressed="true"])::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+}
+
+.swatch i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #00000012;
+}
+
+.swatch i + i {
+  margin-left: -12px;
+}
+
+.swatch i:first-child {
+  z-index: 1;
+}
+
+.skinName {
+  display: block;
+  max-width: 100%;
+  padding: 0 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quickCard {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 14px;
+  background: var(--surface);
+}
+
+.setting {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--line);
+}
+
+.setting > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quickCard .group {
+  flex: none;
+  width: 140px;
+}
+
+.quickCard .group button {
+  flex: 1;
+  padding: 0 6px;
+}
+
+.quickCard select {
+  min-width: 72px;
+  max-width: 176px;
+  height: 27px;
+  padding: 0 22px 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--rail);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.quickCard select.fontSelect {
+  width: 164px;
+}
+
+.quickCard select.sizeSelect {
+  width: 76px;
+}
+
+.advancedLink {
+  height: 24px;
+  padding: 0 2px;
+  font-size: 12px;
+}
+
+.advancedLink:hover {
+  text-decoration: underline;
+}
+
+.issueBanner {
+  margin-top: 14px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--line));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.issueBanner[hidden] {
+  display: none;
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+  white-space: nowrap;
+}
+
+.primaryButton {
+  color: #fff;
+  background: #347ff0;
+  box-shadow: 0 1px 2px #1b5dcc38;
+}
+
+.primaryButton:hover:enabled {
+  background: var(--accent-hover);
+}
+
+.secondaryButton {
+  color: var(--text);
+  background: var(--rail);
+}
+
+.secondaryButton:hover:enabled {
+  background: var(--line);
+}
+
+.dangerButton {
+  color: #fff;
+  background: #c7353d;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.dangerButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+dialog {
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: #11182758;
+  backdrop-filter: blur(3px);
+}
+
+#trialDialog {
+  width: min(680px, 94vw);
+  max-width: 680px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+}
+
+.trialWrap {
+  padding: 12px;
+}
+
+.trialStage {
+  height: 420px;
+  max-height: min(68vh, 460px);
+}
+
+.trialStage .stageInput {
+  position: static;
+}
+
+.trialInput {
+  position: absolute;
+  z-index: 2;
+  left: 22px;
+  right: 22px;
+  top: 50px;
+  width: calc(100% - 44px);
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #adb4bf88;
+  border-radius: 8px;
+  outline: none;
+  background: #ffffffb8;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.stage.dark .trialInput {
+  background: #171c25b8;
+  color: #f0f2f7;
+  border-color: #8793a880;
+}
+
+.trialInput:focus {
+  border-color: #6795e8;
+  box-shadow: 0 0 0 3px #5790f228;
+}
+
+.trialStage .sample {
+  left: 12px;
+  right: 12px;
+  top: 100px;
+  bottom: 42px;
+  overflow: auto;
+  padding: 6px 8px;
+  scrollbar-width: thin;
+}
+
+.trialStage .candidateList {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.trialStage.vertical .candidateList {
+  flex-wrap: nowrap;
+}
+
+.trialStage .entry {
+  cursor: pointer;
+}
+
+.trialStage .entry:hover:not(.chosen) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.trialHint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  min-height: 36px;
+  padding: 9px 16px;
+  background: #ffffffc2;
+  color: #515f70;
+  font-size: 11.5px;
+  line-height: 1.5;
+  backdrop-filter: blur(8px);
+}
+
+.stage.dark .trialHint {
+  background: #111924c4;
+  color: #cbd5e4;
+}
+
+.customDialog {
+  width: min(604px, 94vw);
+  max-width: 604px;
+  max-height: 92vh;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+  overflow: auto;
+}
+
+.customDialog form {
+  display: block;
+}
+
+.customHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 21px 24px 15px;
+}
+
+.customHead h1 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.customHead p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.customName {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.customName input {
+  width: 150px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  outline: none;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+
+.customName input:focus {
+  border-color: #83a7ef;
+  background: var(--surface);
+  box-shadow: 0 0 0 3px #3f78ed1c;
+}
+
+.customRule {
+  height: 1px;
+  background: var(--line);
+}
+
+.customBody {
+  padding: 13px 24px 0;
+}
+
+.customBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.customMode {
+  width: 136px;
+  background: var(--rail);
+}
+
+.customMode button {
+  flex: 1;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.customMode button[aria-pressed="true"] {
+  background: var(--rail-selected);
+  color: var(--text-strong);
+  box-shadow: 0 1px 3px #1a24331a;
+}
+
+.customPreview {
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: linear-gradient(155deg, #f5f7fa 0%, #edf1f6 100%);
+  box-shadow: inset 0 0 0 1px #26344e0d;
+  --cp-back: #fffcf7;
+  --cp-accent: #99664c;
+  --cp-text: #29241f;
+  --cp-contrast: #fff9f4;
+  --cp-border: #e4dbcc;
+  --cp-radius: 13px;
+  --cp-border-width: 1px;
+  --cp-shadow-y: 7px;
+}
+
+.customPreview.dark {
+  background: linear-gradient(155deg, #242c38, #1c232d);
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+
+.cpWindow {
+  width: min(100%, 438px);
+  padding: 9px 12px 10px;
+  border-radius: var(--cp-radius);
+  background: var(--cp-back);
+  color: var(--cp-text);
+  box-shadow: inset 0 0 0 var(--cp-border-width) var(--cp-border),
+    0 var(--cp-shadow-y) 19px #16213617, 0 1px 3px #1621360d;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.customPreview.dark .cpWindow {
+  box-shadow: inset 0 0 0 var(--cp-border-width) var(--cp-border),
+    0 var(--cp-shadow-y) 21px #0005, 0 1px 3px #0004;
+}
+
+.cpInput {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
+  opacity: 0.68;
+}
+
+.cpInput i {
+  display: inline-block;
+  width: 1.5px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--cp-accent);
+}
+
+.cpInput small {
+  margin-left: 2px;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.cpCandidates {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cpCandidates span {
+  padding: 2px 5px;
+}
+
+.cpCandidates b {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--cp-accent);
+  color: var(--cp-contrast);
+  font-weight: 500;
+}
+
+.cpCandidates small {
+  margin-left: 3px;
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+.customLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 14px 0 7px;
+}
+
+.customLabel h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.customLabel span {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.colorGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.colorTile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.colorTile:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.colorTile input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 24px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.colorTile input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.colorTile input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+
+.colorTile span {
+  min-width: 0;
+}
+
+.colorTile b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 500;
+}
+
+.colorTile code {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--muted);
+  font: 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+}
+
+.metricGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 11px;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.metric:focus-within {
+  border-color: #9ab5ee;
+  background: var(--surface);
+}
+
+.metric > span {
+  white-space: nowrap;
+}
+
+.metric em {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  font-style: normal;
+}
+
+.metric input {
+  width: 29px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.metric input::-webkit-inner-spin-button,
+.metric input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.metric i {
+  color: var(--faint);
+  font-size: 9.5px;
+  font-style: normal;
+}
+
+.customError {
+  min-height: 17px;
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.customDialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px 19px;
+}
+
+.customDialog footer p {
+  margin: 0;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.customActions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.customActions button {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 8px;
+  background: var(--rail);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.customActions button:hover:enabled {
+  background: var(--line);
+}
+
+.customActions button[type="submit"] {
+  padding: 0 17px;
+  background: #347ff0;
+  color: #fff;
+  box-shadow: 0 1px 2px #1b5dcc38;
+}
+
+.customActions button[type="submit"]:hover:enabled {
+  background: var(--accent-hover);
+}
+
+.customActions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  .app {
+    padding: 12px;
+  }
+
+  .sheetHead {
+    padding: 14px 16px 8px;
+  }
+
+  .sheetBody {
+    padding: 6px 16px 14px;
+  }
+
+  .sheetFoot {
+    padding: 9px 16px;
+  }
+
+  .footerStatus,
+  .skinHint {
+    display: none;
+  }
+
+  .split {
+    gap: 14px;
+  }
+}
+
+@media (max-height: 680px) {
+  .app {
+    padding: 12px 16px;
+  }
+
+  .sheetHead {
+    padding: 13px 18px 7px;
+  }
+
+  .sheetHead h1 {
+    font-size: 20px;
+  }
+
+  .sheetBody {
+    padding: 4px 18px 12px;
+  }
+
+  .stage {
+    height: 218px;
+  }
+
+  .split {
+    margin-top: 12px;
+  }
+
+  .sheetFoot {
+    min-height: 48px;
+    padding: 8px 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .skinGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .sheetHead {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .modeGroup {
+    align-self: stretch;
+  }
+
+  .customHead {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 11px;
+    padding: 18px 18px 13px;
+  }
+
+  .customName {
+    width: 100%;
+  }
+
+  .customName input {
+    flex: 1;
+    width: auto;
+  }
+
+  .customBody {
+    padding: 12px 18px 0;
+  }
+
+  .colorGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .metricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .customDialog footer {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 13px 18px 17px;
+  }
+
+  .customActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+    </style>
+  </head>
+  <body>
+    <div class="app is-loading" id="app">
+      <div class="sheet">
+        <header class="sheetHead">
+          <h1>外观与皮肤</h1>
+          <div class="group modeGroup" id="modeGroup" role="group" aria-label="外观模式">
+            <button type="button" value="system">跟随系统</button>
+            <button type="button" value="light">浅色</button>
+            <button type="button" value="dark">深色</button>
+          </div>
+        </header>
+
+        <div class="sheetBody">
+          <div class="sheetInner">
+            <div class="previewMount" id="previewMount"></div>
+
+            <div class="split">
+              <section class="skinPanel" aria-label="皮肤">
+                <div class="sectionHead">
+                  <div class="titleGroup">
+                    <h2>皮肤</h2>
+                    <button
+                      class="addSkin"
+                      id="addSkinButton"
+                      type="button"
+                      aria-label="新建自定义皮肤"
+                    >
+                      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+                        <path d="M6 1.5v9M1.5 6h9" />
+                      </svg>
+                      自定义
+                    </button>
+                    <span class="skinHint" id="skinHint"></span>
+                  </div>
+                  <div class="skinActions">
+                    <button class="textButton" id="manageButton" type="button" hidden>管理</button>
+                    <button class="textButton" id="editButton" type="button">编辑</button>
+                    <button class="textButton" id="deleteButton" type="button">删除</button>
+                    <div class="pager" id="pager">
+                      <button
+                        class="pagerButton"
+                        id="previousPageButton"
+                        type="button"
+                        aria-label="上一页皮肤"
+                      >‹</button>
+                      <span class="pagerLabel" id="pageLabel"></span>
+                      <button
+                        class="pagerButton"
+                        id="nextPageButton"
+                        type="button"
+                        aria-label="下一页皮肤"
+                      >›</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="skinGrid" id="skinGrid" role="listbox" aria-label="皮肤列表"></div>
+                <div class="issueBanner" id="issueBanner" role="status" hidden></div>
+              </section>
+
+              <section class="candidatePanel" aria-label="候选窗">
+                <div class="sectionHead">
+                  <h2>候选窗</h2>
+                  <button class="advancedLink" id="advancedLink" type="button">高级设置 ›</button>
+                </div>
+                <div class="quickCard">
+                  <div class="setting">
+                    <span>候选排列</span>
+                    <div class="group" id="layoutGroup" role="group" aria-label="候选排列">
+                      <button type="button" value="horizontal">横向</button>
+                      <button type="button" value="vertical">竖向</button>
+                    </div>
+                  </div>
+                  <label class="setting">
+                    <span>每页候选数</span>
+                    <select id="pageSizeSelect" aria-label="每页候选数"></select>
+                  </label>
+                  <label class="setting">
+                    <span>候选字体</span>
+                    <select class="fontSelect" id="fontSelect" aria-label="候选字体"></select>
+                  </label>
+                  <label class="setting">
+                    <span>字号</span>
+                    <select class="sizeSelect" id="fontSizeSelect" aria-label="候选字号"></select>
+                  </label>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <footer class="sheetFoot">
+          <div class="footerLeft">
+            <button class="secondaryButton" id="openFolderButton" type="button">打开主题目录</button>
+            <button class="secondaryButton" id="resetButton" type="button">恢复默认</button>
+            <span class="footerStatus" id="statusLabel" role="status"></span>
+          </div>
+          <div class="footerRight">
+            <button class="secondaryButton" id="cancelButton" type="button">取消</button>
+            <button class="primaryButton" id="applyButton" type="button">应用</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <dialog class="trialDialog" id="trialDialog" aria-label="试打预览"></dialog>
+
+    <dialog class="customDialog" id="customDialog" aria-labelledby="customTitle">
+      <form id="customForm" novalidate>
+        <header class="customHead">
+          <div>
+            <h1 id="customTitle">自定义皮肤</h1>
+            <p id="customSubtitle">浅色与深色各保存一套配色与窗口细节</p>
+          </div>
+          <label class="customName">
+            <span>名称</span>
+            <input
+              id="customNameInput"
+              required
+              maxlength="80"
+              autocomplete="off"
+              placeholder="例如：雨青"
+            />
+          </label>
+        </header>
+        <div class="customRule"></div>
+        <div class="customBody">
+          <div class="customBar">
+            <div class="group customMode" id="schemeTabs" role="group" aria-label="配色方案">
+              <button type="button" value="light" aria-pressed="true">浅色</button>
+              <button type="button" value="dark" aria-pressed="false">深色</button>
+            </div>
+            <span>实时预览</span>
+          </div>
+          <div class="customPreview" id="customPreview">
+            <div class="cpWindow" id="customPreviewWindow">
+              <div class="cpInput">
+                <span>我们约个</span><i></i><small>shi'jian</small>
+              </div>
+              <div class="cpCandidates">
+                <b>1 时间<small>shi'jian</small></b>
+                <span>2 事件</span>
+                <span>3 实践</span>
+                <span>4 世界</span>
+              </div>
+            </div>
+          </div>
+          <div class="customLabel">
+            <h2>配色</h2>
+            <span id="colorCaption">浅色方案 · 5 项</span>
+          </div>
+          <div class="colorGrid" id="colorGrid"></div>
+          <div class="customLabel">
+            <h2>窗口细节</h2>
+            <span>圆角、边框与字号</span>
+          </div>
+          <div class="metricGrid" id="metricGrid"></div>
+          <p class="customError" id="customError" role="alert"></p>
+        </div>
+        <footer>
+          <p>浅色、深色分别保存；添加后出现在皮肤列表末页</p>
+          <div class="customActions">
+            <button id="customCancelButton" type="button">取消</button>
+            <button id="customSubmitButton" type="submit">添加皮肤</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <script>
+      (() => {
+
+"use strict";
+
+// domain.js
+const PAGE_SIZES = [3, 4, 5, 6, 7, 8, 9];
+const PAGE_SIZE_DEFAULT = 7;
+const SKINS_PER_PAGE = 6;
+const COLOR_FIELDS = [
+  { key: "back", label: "背景色" },
+  { key: "accent", label: "选中背景" },
+  { key: "candidateText", label: "候选文字" },
+  { key: "selectedText", label: "选中文字" },
+  { key: "border", label: "边框颜色" },
+];
+const METRIC_FIELDS = [
+  { key: "radius", label: "圆角", min: 0, max: 24, fallback: 13 },
+  { key: "borderHeight", label: "边框高", min: 0, max: 8, fallback: 1 },
+  { key: "borderWidth", label: "边框宽", min: 0, max: 8, fallback: 1 },
+  { key: "fontPoint", label: "字号", min: 12, max: 28, fallback: 16 },
+];
+
+const APPEARANCE_MODES = new Set(["system", "light", "dark"]);
+const LAYOUTS = new Set(["horizontal", "vertical"]);
+const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return fallback;
+  }
+  return Math.max(min, Math.min(max, Math.round(number)));
+}
+function normalizeHex(value, fallback = "#ffffff") {
+  let raw = String(value ?? "").trim();
+  if (raw.startsWith("#")) {
+    raw = raw.slice(1);
+  } else if (/^0x/i.test(raw)) {
+    raw = raw.slice(2);
+    if (raw.length === 8) {
+      raw = raw.slice(2);
+    }
+  }
+  if (/^[0-9a-f]{3}$/i.test(raw)) {
+    raw = raw
+      .split("")
+      .map((part) => part + part)
+      .join("");
+  }
+  return HEX_PATTERN.test(`#${raw}`) ? `#${raw.toLowerCase()}` : fallback;
+}
+function normalizeScheme(source, style = {}) {
+  const fallbackFont = clampNumber(style.fontPoint, 12, 28, 16);
+  return {
+    back: normalizeHex(source?.back, "#ffffff"),
+    accent: normalizeHex(source?.accent, "#347ff0"),
+    candidateText: normalizeHex(source?.candidateText, "#20232c"),
+    selectedText: normalizeHex(source?.selectedText, "#ffffff"),
+    border: normalizeHex(source?.border, "#d0d5dd"),
+    label: normalizeHex(source?.label, "#6b7280"),
+    comment: normalizeHex(source?.comment, "#8a94a6"),
+    radius: clampNumber(source?.radius, 0, 24, 13),
+    borderHeight: clampNumber(source?.borderHeight, 0, 8, 1),
+    borderWidth: clampNumber(source?.borderWidth, 0, 8, 1),
+    fontPoint: clampNumber(source?.fontPoint, 12, 28, fallbackFont),
+  };
+}
+function normalizeFontOptions(source, fallbackFace) {
+  const options = Array.isArray(source)
+    ? source
+        .map((item) => ({
+          title: String(item?.title ?? "").trim(),
+          value: String(item?.value ?? "").trim(),
+          previewFamily: String(item?.previewFamily ?? "").trim(),
+        }))
+        .filter((item) => item.title && item.value)
+    : [];
+  if (options.length === 0) {
+    const value = String(fallbackFace || "sans-serif");
+    options.push({
+      title: value,
+      value,
+      previewFamily: `"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif`,
+    });
+  }
+  for (const option of options) {
+    if (!option.previewFamily) {
+      option.previewFamily = `"${option.value.replaceAll('"', "")}", sans-serif`;
+    }
+  }
+  return options;
+}
+function normalizeStyle(raw = {}) {
+  const fontOptions = normalizeFontOptions(raw.fontOptions, raw.fontFace);
+  const requestedFace = String(raw.fontFace || "").trim();
+  const fontFace = fontOptions.some((item) => item.value === requestedFace)
+    ? requestedFace
+    : fontOptions[0].value;
+  return {
+    fontFace,
+    fontPoint: clampNumber(raw.fontPoint, 12, 28, 16),
+    labelFontPoint: clampNumber(raw.labelFontPoint, 9, 22, 14),
+    commentFontPoint: clampNumber(raw.commentFontPoint, 9, 22, 16),
+    candidateFormat: String(raw.candidateFormat ?? ""),
+    fontOptions,
+  };
+}
+function normalizeTheme(raw, style) {
+  const origin = ["builtIn", "user", "protectedExternal"].includes(raw?.origin)
+    ? raw.origin
+    : "builtIn";
+  return {
+    id: String(raw?.id ?? ""),
+    title: String(raw?.title ?? "未命名皮肤"),
+    detail: String(raw?.detail ?? ""),
+    origin,
+    isUser: raw?.isUser === true || origin === "user",
+    light: normalizeScheme(raw?.light, style),
+    dark: normalizeScheme(raw?.dark, style),
+  };
+}
+
+function normalizeIssues(raw) {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .map((item) => ({
+      file: String(item?.file ?? ""),
+      message: String(item?.message ?? "").trim(),
+    }))
+    .filter((item) => item.message);
+}
+function normalizeSnapshot(raw = {}) {
+  const style = normalizeStyle(raw.style);
+  const themes = Array.isArray(raw.themes)
+    ? raw.themes.map((theme) => normalizeTheme(theme, style)).filter((theme) => theme.id)
+    : [];
+  const requestedSelected = String(raw.selectedThemeId || raw.appliedThemeId || "");
+  const selectedThemeId = themes.some((theme) => theme.id === requestedSelected)
+    ? requestedSelected
+    : themes[0]?.id ?? "";
+  const requestedApplied = String(raw.appliedThemeId || "");
+  const appliedThemeId = themes.some((theme) => theme.id === requestedApplied)
+    ? requestedApplied
+    : selectedThemeId;
+  const capabilities = {
+    createTheme: true,
+    editTheme: true,
+    deleteTheme: true,
+    batchManage: true,
+    openFolder: true,
+    advanced: true,
+    trialPreview: true,
+    ...(raw.capabilities && typeof raw.capabilities === "object"
+      ? raw.capabilities
+      : {}),
+  };
+  return {
+    platform: ["macos", "windows", "web"].includes(raw.platform)
+      ? raw.platform
+      : "web",
+    capabilities,
+    appearanceMode: APPEARANCE_MODES.has(raw.appearanceMode)
+      ? raw.appearanceMode
+      : "system",
+    layout: LAYOUTS.has(raw.layout) ? raw.layout : "horizontal",
+    pageSize: clampNumber(raw.pageSize, 3, 9, PAGE_SIZE_DEFAULT),
+    selectedThemeId,
+    appliedThemeId,
+    style,
+    themes,
+    issues: normalizeIssues(raw.issues),
+  };
+}
+function baselineFromSnapshot(snapshot) {
+  return {
+    appearanceMode: snapshot.appearanceMode,
+    layout: snapshot.layout,
+    pageSize: snapshot.pageSize,
+    selectedThemeId: snapshot.selectedThemeId,
+    style: {
+      fontFace: snapshot.style.fontFace,
+      fontPoint: snapshot.style.fontPoint,
+    },
+  };
+}
+function draftFromSnapshot(snapshot) {
+  return {
+    appearanceMode: snapshot.appearanceMode,
+    layout: snapshot.layout,
+    pageSize: snapshot.pageSize,
+    selectedThemeId: snapshot.selectedThemeId,
+    style: {
+      fontFace: snapshot.style.fontFace,
+      fontPoint: snapshot.style.fontPoint,
+    },
+  };
+}
+function isDraftDirty(draft, baseline, themeDirty = false) {
+  if (themeDirty) {
+    return true;
+  }
+  return (
+    draft.appearanceMode !== baseline.appearanceMode ||
+    draft.layout !== baseline.layout ||
+    draft.pageSize !== baseline.pageSize ||
+    draft.selectedThemeId !== baseline.selectedThemeId ||
+    draft.style.fontFace !== baseline.style.fontFace ||
+    draft.style.fontPoint !== baseline.style.fontPoint
+  );
+}
+function customSchemeFromTheme(theme, appearance, style) {
+  const source = theme?.[appearance] ?? {};
+  return {
+    back: normalizeHex(source.back, "#ffffff"),
+    accent: normalizeHex(source.accent, "#347ff0"),
+    candidateText: normalizeHex(source.candidateText, "#20232c"),
+    selectedText: normalizeHex(source.selectedText, "#ffffff"),
+    border: normalizeHex(source.border, "#d0d5dd"),
+    radius: clampNumber(source.radius, 0, 24, 13),
+    borderHeight: clampNumber(source.borderHeight, 0, 8, 1),
+    borderWidth: clampNumber(source.borderWidth, 0, 8, 1),
+    fontPoint: clampNumber(source.fontPoint, 12, 28, style.fontPoint),
+  };
+}
+function schemePayload(scheme) {
+  return {
+    back: normalizeHex(scheme?.back, "#ffffff"),
+    accent: normalizeHex(scheme?.accent, "#347ff0"),
+    candidateText: normalizeHex(scheme?.candidateText, "#20232c"),
+    selectedText: normalizeHex(scheme?.selectedText, "#ffffff"),
+    border: normalizeHex(scheme?.border, "#d0d5dd"),
+    radius: clampNumber(scheme?.radius, 0, 24, 13),
+    borderHeight: clampNumber(scheme?.borderHeight, 0, 8, 1),
+    borderWidth: clampNumber(scheme?.borderWidth, 0, 8, 1),
+    fontPoint: clampNumber(scheme?.fontPoint, 12, 28, 16),
+  };
+}
+function validateThemeDraft(title, light, dark) {
+  const cleanTitle = String(title ?? "").trim();
+  if (!cleanTitle) {
+    return { ok: false, error: "请输入皮肤名称。" };
+  }
+  if (Array.from(cleanTitle).length > 80) {
+    return { ok: false, error: "皮肤名称不能超过 80 个字符。" };
+  }
+  for (const [modeLabel, scheme] of [
+    ["浅色", light],
+    ["深色", dark],
+  ]) {
+    for (const field of COLOR_FIELDS) {
+      if (!HEX_PATTERN.test(String(scheme?.[field.key] ?? ""))) {
+        return { ok: false, error: `${modeLabel}方案的「${field.label}」不是有效颜色。` };
+      }
+    }
+    for (const field of METRIC_FIELDS) {
+      const value = Number(scheme?.[field.key]);
+      if (
+        !Number.isFinite(value) ||
+        value < field.min ||
+        value > field.max ||
+        Math.round(value) !== value
+      ) {
+        return {
+          ok: false,
+          error: `${modeLabel}方案的「${field.label}」需在 ${field.min}–${field.max} 之间。`,
+        };
+      }
+    }
+  }
+  return { ok: true, title: cleanTitle };
+}
+function pageCount(total, perPage = SKINS_PER_PAGE) {
+  return Math.max(1, Math.ceil(Math.max(0, total) / perPage));
+}
+function contrastTextFor(hex) {
+  const value = normalizeHex(hex, "#ffffff").slice(1);
+  const red = Number.parseInt(value.slice(0, 2), 16);
+  const green = Number.parseInt(value.slice(2, 4), 16);
+  const blue = Number.parseInt(value.slice(4, 6), 16);
+  return red * 0.3 + green * 0.59 + blue * 0.11 > 151 ? "#151721" : "#ffffff";
+}
+
+// mock.js
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+const fontOptions = [
+  {
+    title: "苹方 · 中黑（macOS）",
+    value: "PingFangSC-Medium",
+    previewFamily: '"PingFang SC", "Hiragino Sans GB", sans-serif',
+  },
+  {
+    title: "微软雅黑 UI（Windows）",
+    value: "Microsoft YaHei UI",
+    previewFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+  },
+  {
+    title: "系统字体",
+    value: ".AppleSystemUIFont",
+    previewFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  },
+  {
+    title: "宋体",
+    value: "SimSun",
+    previewFamily: '"Songti SC", SimSun, serif',
+  },
+  {
+    title: "等宽字体",
+    value: "Menlo",
+    previewFamily: 'Menlo, Consolas, monospace',
+  },
+];
+
+function scheme(
+  back,
+  accent,
+  candidateText,
+  selectedText,
+  border,
+  label,
+  comment,
+  overrides = {},
+) {
+  return {
+    back,
+    accent,
+    candidateText,
+    selectedText,
+    border,
+    label,
+    comment,
+    radius: 13,
+    borderHeight: 1,
+    borderWidth: 1,
+    fontPoint: 16,
+    ...overrides,
+  };
+}
+
+function theme(id, title, detail, origin, light, dark) {
+  return {
+    id,
+    title,
+    detail,
+    origin,
+    isUser: origin === "user",
+    light,
+    dark,
+  };
+}
+
+const initialThemes = [
+  theme(
+    "builtin:ink",
+    "宣纸 / 墨夜",
+    "默认推荐 · 温润纸感，朱砂点睛",
+    "builtIn",
+    scheme("#F7FCFF", "#3040AD", "#1F2429", "#F4F9FF", "#CCDBE4", "#5D6E7A", "#6D7D8A"),
+    scheme("#1C1F21", "#657BDE", "#DCE8F1", "#111525", "#2E353B", "#8694A0", "#909DA7"),
+  ),
+  theme(
+    "builtin:sea",
+    "海盐 / 深海",
+    "冷白海雾，清透蓝调",
+    "builtIn",
+    scheme("#FCFAF7", "#B7781C", "#3A2D1F", "#FFFFFF", "#ECE2D5", "#877561", "#92826D"),
+    scheme("#2F2315", "#E6B759", "#F8F1E7", "#281D0D", "#54422C", "#B9A78F", "#C5B6A2"),
+  ),
+  theme(
+    "builtin:jade",
+    "青岚 / 松夜",
+    "竹白松绿，清新耐看",
+    "builtIn",
+    scheme("#F3FAF8", "#5E7B27", "#2B3525", "#FFFFFF", "#CFE2D7", "#667662", "#6F806D"),
+    scheme("#1F2517", "#A2C970", "#E9F1E6", "#18200E", "#38412B", "#9BAB93", "#AFBCA7"),
+  ),
+  theme(
+    "builtin:sunset",
+    "霞光 / 暮紫",
+    "杏桃玫瑰，暮紫夜色",
+    "builtIn",
+    scheme("#F5F8FF", "#5B41B5", "#2D2738", "#FAF8FF", "#D3D8EE", "#726A82", "#746F80"),
+    scheme("#261A21", "#A28BE3", "#F5EAF2", "#1F142B", "#442E3A", "#B398A9", "#C0A9B7"),
+  ),
+  theme(
+    "builtin:native_blue",
+    "原生蓝 / 暗夜蓝",
+    "系统原生蓝，明暗成对",
+    "builtIn",
+    scheme("#F7F7F7", "#FF7A00", "#1F1D1D", "#FFFFFF", "#CCC9C9", "#5E5A5A", "#736E6E"),
+    scheme("#000000", "#FF840A", "#FFFFFF", "#FFFFFF", "#3C3A3A", "#BDB8B8", "#BDB8B8", {
+      borderWidth: 0,
+    }),
+  ),
+  theme(
+    "user:rain.yaml",
+    "雨青",
+    "我的主题 · rain.yaml",
+    "user",
+    scheme("#F5F9FA", "#46828A", "#24353A", "#F7FCFD", "#D4E1E4", "#66797D", "#758A8E", {
+      radius: 14,
+    }),
+    scheme("#1B2426", "#8CD4DF", "#E7F1F3", "#142326", "#314246", "#9BB0B4", "#AABEC1", {
+      radius: 14,
+    }),
+  ),
+  theme(
+    "user:camellia.yaml",
+    "山茶",
+    "我的主题 · camellia.yaml",
+    "user",
+    scheme("#FFF8F5", "#BF5830", "#38272D", "#FFF9F6", "#EED8D3", "#826A72", "#806F74"),
+    scheme("#211A26", "#F0A27A", "#F2EAF5", "#2B141F", "#3A2E44", "#A998B3", "#B7A9C0"),
+  ),
+  theme(
+    "user:mist.yaml",
+    "雾紫",
+    "我的主题 · mist.yaml",
+    "user",
+    scheme("#FAF7FC", "#8566AE", "#2D2637", "#FCFAFF", "#E1D9EA", "#766C83", "#81788D"),
+    scheme("#1E1927", "#C9B0EB", "#F0EAF7", "#20142F", "#382F47", "#ABA0BA", "#B8AEC6"),
+  ),
+];
+
+function mergeSchemeEdits(base, edits) {
+  return {
+    ...base,
+    back: edits.back,
+    accent: edits.accent,
+    candidateText: edits.candidateText,
+    selectedText: edits.selectedText,
+    border: edits.border,
+    radius: edits.radius,
+    borderHeight: edits.borderHeight,
+    borderWidth: edits.borderWidth,
+    fontPoint: edits.fontPoint,
+  };
+}
+function createMockBridge() {
+  let catalogThemes = clone(initialThemes);
+  const issues = [];
+  const persisted = normalizeSnapshot({
+    platform: "web",
+    capabilities: {
+      createTheme: true,
+      editTheme: true,
+      deleteTheme: true,
+      batchManage: true,
+      openFolder: true,
+      advanced: true,
+      trialPreview: true,
+    },
+    appearanceMode: "system",
+    layout: "horizontal",
+    pageSize: 7,
+    selectedThemeId: "builtin:ink",
+    appliedThemeId: "builtin:ink",
+    style: {
+      fontFace: "PingFangSC-Medium",
+      fontPoint: 16,
+      labelFontPoint: 14,
+      commentFontPoint: 16,
+      fontOptions,
+    },
+    themes: catalogThemes,
+    issues,
+  });
+  let nextThemeSequence = 1;
+
+  function buildSnapshot() {
+    return normalizeSnapshot({
+      ...clone(persisted),
+      themes: clone(catalogThemes),
+      issues: clone(issues),
+    });
+  }
+
+  function themeFromPayload(params, existing) {
+    const source =
+      existing
+      ?? catalogThemes.find((item) => item.id === params.sourceThemeId)
+      ?? catalogThemes[0];
+    const id =
+      existing?.id
+      ?? `user:demo-${nextThemeSequence}.yaml`;
+    nextThemeSequence += 1;
+    return {
+      id,
+      title: String(params.title || "").trim(),
+      detail: `我的主题 · ${id.replace(/^user:/, "")}`,
+      origin: "user",
+      isUser: true,
+      light: mergeSchemeEdits(source.light, params.light),
+      dark: mergeSchemeEdits(source.dark, params.dark),
+    };
+  }
+
+  function firstBuiltIn() {
+    return catalogThemes.find((item) => item.origin === "builtIn") ?? catalogThemes[0];
+  }
+
+  return {
+    isNative: false,
+    platform: "web",
+    async request(method, params = {}) {
+      switch (method) {
+        case "getState":
+          return buildSnapshot();
+        case "getDefaults":
+          return {
+            appearanceMode: "system",
+            layout: "horizontal",
+            pageSize: 7,
+            themeId: firstBuiltIn()?.id ?? "",
+            style: { fontFace: "PingFangSC-Medium", fontPoint: 16 },
+          };
+        case "apply": {
+          const draft = params.draft ?? {};
+          persisted.appearanceMode = draft.appearanceMode ?? persisted.appearanceMode;
+          persisted.layout = draft.layout ?? persisted.layout;
+          persisted.pageSize = draft.pageSize ?? persisted.pageSize;
+          persisted.selectedThemeId = draft.themeId ?? persisted.selectedThemeId;
+          persisted.appliedThemeId = persisted.selectedThemeId;
+          if (draft.style?.fontFace) {
+            persisted.style.fontFace = draft.style.fontFace;
+          }
+          if (Number.isFinite(Number(draft.style?.fontPoint))) {
+            persisted.style.fontPoint = Number(draft.style.fontPoint);
+          }
+          return { state: buildSnapshot() };
+        }
+        case "createTheme": {
+          const created = themeFromPayload(params);
+          catalogThemes.push(created);
+          return {
+            themes: clone(catalogThemes),
+            issues: clone(issues),
+            createdThemeId: created.id,
+          };
+        }
+        case "updateTheme": {
+          const index = catalogThemes.findIndex((item) => item.id === params.themeId);
+          if (index < 0) {
+            throw new Error("找不到要编辑的自定义皮肤。");
+          }
+          const updated = themeFromPayload(params, catalogThemes[index]);
+          catalogThemes[index] = updated;
+          return {
+            themes: clone(catalogThemes),
+            issues: clone(issues),
+            updatedThemeId: updated.id,
+          };
+        }
+        case "deleteTheme": {
+          const index = catalogThemes.findIndex((item) => item.id === params.themeId);
+          if (index < 0) {
+            throw new Error("找不到要删除的自定义皮肤。");
+          }
+          catalogThemes.splice(index, 1);
+          const deletedWasApplied =
+            persisted.appliedThemeId === params.themeId ||
+            persisted.selectedThemeId === params.themeId;
+          if (deletedWasApplied) {
+            const fallback = firstBuiltIn();
+            persisted.appliedThemeId = fallback?.id ?? "";
+            persisted.selectedThemeId = fallback?.id ?? "";
+          }
+          return { cancelled: false, state: buildSnapshot() };
+        }
+        case "manageThemes":
+          return { opened: true, state: buildSnapshot() };
+        case "openFolder":
+        case "openAdvanced":
+          return { ok: true, demo: true };
+        default:
+          throw new Error(`不支持的操作：${method}`);
+      }
+    },
+    onEvent() {
+      return () => {};
+    },
+  };
+}
+
+// bridge.js
+function parseMessage(data) {
+  if (typeof data === "string") {
+    try {
+      return JSON.parse(data);
+    } catch {
+      return null;
+    }
+  }
+  return data && typeof data === "object" ? data : null;
+}
+
+function createNativeBridge() {
+  const webkitHandler = globalThis.webkit?.messageHandlers?.rimeflow;
+  const webview = globalThis.chrome?.webview;
+  const isMacOS = Boolean(webkitHandler && typeof webkitHandler.postMessage === "function");
+  const isWindows = Boolean(webview && typeof webview.postMessage === "function");
+  if (!isMacOS && !isWindows) {
+    return null;
+  }
+
+  const pending = new Map();
+  const listeners = new Set();
+  let nextId = 1;
+
+  function dispatch(rawMessage) {
+    const message = parseMessage(rawMessage);
+    if (!message) {
+      return;
+    }
+    if (typeof message.event === "string") {
+      for (const listener of [...listeners]) {
+        try {
+          listener(message);
+        } catch (error) {
+          console.error("RimeFlow settings event listener failed", error);
+        }
+      }
+      return;
+    }
+    const id = Number(message.id);
+    const entry = pending.get(id);
+    if (!entry) {
+      return;
+    }
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (message.ok === false) {
+      entry.reject(new Error(String(message.error || "操作失败")));
+    } else {
+      entry.resolve(message.result ?? null);
+    }
+  }
+
+  globalThis.RimeFlowNative = {
+    respond(id, ok, result, error) {
+      dispatch({ id, ok, result, error });
+    },
+    refresh() {
+      dispatch({ event: "refresh" });
+    },
+  };
+
+  if (isWindows) {
+    webview.addEventListener("message", (event) => dispatch(event.data));
+  }
+
+  return {
+    isNative: true,
+    platform: isMacOS ? "macos" : "windows",
+    request(method, params = {}) {
+      const id = nextId;
+      nextId += 1;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error("设置服务响应超时，请重试。"));
+        }, 300000);
+        pending.set(id, { resolve, reject, timer });
+        const envelope = { id, method, params };
+        try {
+          if (isMacOS) {
+            webkitHandler.postMessage(envelope);
+          } else {
+            webview.postMessage(envelope);
+          }
+        } catch (error) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(error);
+        }
+      });
+    },
+    onEvent(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+function createBridge() {
+  return createNativeBridge() ?? createMockBridge();
+}
+
+// app.js
+const SAMPLE_WORDS = ["时间", "事件", "实践", "世界", "试件", "世间", "视界", "视线", "失眠"];
+const SCHEME_MODE_LABELS = { light: "浅色", dark: "深色" };
+const TRIAL_EXAMPLES = {
+  shijian: ["时间", "事件", "实践", "世界", "试件", "世间", "视界", "视线", "失眠"],
+  shi: [..."是时事实试市十师诗"],
+  jian: [..."见间建件简健剑检兼"],
+  nihao: ["你好", "拟好", "你", "尼", "呢", "泥"],
+  ni: [..."你呢尼泥拟逆妮腻"],
+  hao: [..."好号浩毫豪耗郝昊"],
+  zhongguo: ["中国", "中过", "中", "种", "重"],
+  zhong: [..."中种重众终钟忠"],
+  guo: [..."国过果锅郭裹"],
+  shijie: ["世界", "视界", "时节", "十届", "师姐", "使节", "石阶"],
+  tianqi: ["天气", "天启", "天琪", "天齐", "天奇"],
+  pinyin: ["拼音", "拼印", "拼", "品"],
+  shurufa: ["输入法", "输入", "书", "输"],
+  shuru: ["输入", "书入", "输", "树"],
+  xingyun: ["行云", "幸运", "星云", "行运"],
+  xingyunjian: ["行云笺", "行云间", "行云", "星云"],
+  yun: [..."云运韵晕允匀蕴"],
+  shan: [..."山闪善删衫扇杉"],
+  shui: [..."水谁睡税"],
+  wo: [..."我握窝卧沃"],
+  women: ["我们", "我", "握"],
+  wanan: ["晚安", "万安", "晚", "万"],
+  zaoshanghao: ["早上好", "早上", "早"],
+  xiexie: ["谢谢", "写写", "歇歇", "些许"],
+  ceshi: ["测试", "侧视", "测", "策"],
+  rime: ["Rime", "日", "入"],
+  beijing: ["北京", "背景", "背静", "北", "被"],
+  jintian: ["今天", "金田", "近天"],
+  mingtian: ["明天", "鸣天", "明"],
+  pingguo: ["苹果", "评过", "平", "苹"],
+  henhao: ["很好", "很耗", "很"],
+  ai: [..."爱哎唉艾挨矮"],
+  woaini: ["我爱你", "我爱", "我"],
+};
+
+let appBridge = null;
+let appSnapshot = null;
+let baselineDraft = null;
+let draftState = null;
+let themeDirty = false;
+let selectedPage = 0;
+let isBusy = false;
+let statusText = "正在读取外观设置…";
+let statusKind = "info";
+let themeDraftState = null;
+let trialState = { entries: [], active: 0, raw: "", key: "", start: 0 };
+
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+const byId = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function cloneValue(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function isValidHex(value) {
+  return /^#[0-9a-f]{6}$/i.test(String(value ?? ""));
+}
+
+function setStatus(text, kind = "info") {
+  statusText = text;
+  statusKind = kind;
+  const label = byId("statusLabel");
+  if (!label) {
+    return;
+  }
+  label.textContent = text;
+  label.classList.toggle("is-error", kind === "error");
+  label.classList.toggle("is-success", kind === "success");
+}
+
+function isDarkPreview() {
+  if (!draftState) {
+    return systemDark.matches;
+  }
+  if (draftState.appearanceMode === "dark") {
+    return true;
+  }
+  if (draftState.appearanceMode === "light") {
+    return false;
+  }
+  return systemDark.matches;
+}
+
+function selectedTheme() {
+  if (!appSnapshot) {
+    return null;
+  }
+  return appSnapshot.themes.find((themeRecord) => themeRecord.id === draftState?.selectedThemeId)
+    ?? appSnapshot.themes[0]
+    ?? null;
+}
+
+function selectedScheme() {
+  const themeRecord = selectedTheme();
+  const mode = isDarkPreview() ? "dark" : "light";
+  if (themeRecord) {
+    return themeRecord[mode];
+  }
+  return customSchemeFromTheme(null, mode, draftState?.style ?? { fontPoint: 16 });
+}
+
+function selectedFontOption() {
+  const options = appSnapshot?.style.fontOptions ?? [];
+  return options.find((item) => item.value === draftState?.style.fontFace)
+    ?? options[0]
+    ?? { previewFamily: "sans-serif" };
+}
+
+function hasDraftChanges() {
+  return Boolean(
+    draftState
+      && baselineDraft
+      && (themeDirty || isDraftDirty(draftState, baselineDraft, false)),
+  );
+}
+
+function refreshDraftStatus() {
+  if (hasDraftChanges()) {
+    setStatus("预览尚未应用；点击「应用」后写入配置并生效。", "info");
+  } else {
+    setStatus("当前预览与已生效配置一致。", "info");
+  }
+}
+
+function pageForTheme(themeId) {
+  const index = appSnapshot?.themes.findIndex((item) => item.id === themeId) ?? -1;
+  return index < 0 ? 0 : Math.floor(index / SKINS_PER_PAGE);
+}
+
+function keepSelectedThemeVisible() {
+  if (!draftState) {
+    return;
+  }
+  const pages = pageCount(appSnapshot?.themes.length ?? 0, SKINS_PER_PAGE);
+  selectedPage = Math.max(0, Math.min(pages - 1, selectedPage));
+  if (!appSnapshot?.themes.some((item) => item.id === draftState.selectedThemeId)) {
+    return;
+  }
+  selectedPage = pageForTheme(draftState.selectedThemeId);
+}
+
+function sceneSvg(dark, prefix) {
+  const mountains = [
+    [[0, 215], [97, 224], [200, 199], [305, 210], [365, 185], [414, 166], [442, 158], [464, 164], [496, 143], [533, 126], [565, 128], [604, 105], [635, 94], [658, 102], [711, 75], [736, 80]],
+    [[0, 228], [156, 217], [233, 227], [322, 197], [374, 203], [447, 178], [485, 151], [498, 155], [517, 141], [533, 142], [547, 154], [561, 160], [610, 134], [636, 123], [673, 133], [700, 114], [736, 112]],
+    [[0, 236], [80, 219], [116, 220], [199, 248], [258, 245], [319, 230], [355, 206], [395, 203], [453, 176], [485, 180], [542, 202], [586, 189], [635, 154], [670, 153], [712, 132], [736, 120]],
+    [[0, 232], [61, 245], [84, 242], [163, 268], [268, 277], [375, 262], [453, 228], [526, 214], [567, 191], [596, 186], [660, 203], [705, 183], [736, 169]],
+    [[0, 258], [40, 250], [179, 286], [362, 298], [490, 252], [548, 245], [603, 223], [642, 220], [680, 200], [707, 203], [736, 184]],
+  ];
+  const ink = dark ? "#90b1cc" : "#416579";
+  const peaks = mountains.map((points, layer) => {
+    let path = "M0 282";
+    for (let step = 1; step < points.length; step += 1) {
+      const [start, base] = points[step - 1];
+      const [end, high] = points[step];
+      for (let position = start; position < end; position += 2) {
+        const phase = position + layer * 39;
+        const roughness = 2 * Math.sin(phase * 0.17)
+          + 1.15 * Math.sin(phase * 0.47)
+          + 0.69 * Math.cos(phase * 1.4)
+          + 0.56 * Math.sin(phase * 0.94);
+        const level = base + (high - base) * ((position - start) / (end - start)) + roughness;
+        path += `L${position} ${level.toFixed(1)}`;
+      }
+    }
+    const lastPoint = points[points.length - 1];
+    return `<path opacity="${[0.14, 0.19, 0.23, 0.27, 0.34][layer]}" fill="url(#${prefix}Mist)" d="${path}L736 ${lastPoint[1]}V282Z"/>`;
+  }).join("");
+  return `<svg class="scene" aria-hidden="true" viewBox="0 0 736 280" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="${prefix}Mist" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="${ink}"/>
+        <stop offset="1" stop-color="${ink}" stop-opacity=".08"/>
+      </linearGradient>
+    </defs>
+    <circle cx="590" cy="57" r="18" fill="${dark ? "#f8edd5" : "#d98160"}" opacity=".7"/>
+    ${peaks}
+    <g transform="translate(0,-33)" fill="none" stroke="${ink}" stroke-width="1.3" opacity=".72" stroke-linecap="round">
+      <path d="M466 97q5 0 7 4q2 -6 8 -8M490 85q4 0 6 3q2 -4 6 -5M501 101q3 0 5 2q2 -4 6 -4"/>
+    </g>
+  </svg>`;
+}
+
+function stageMarkup(kind, trialMode) {
+  const dark = isDarkPreview();
+  const vertical = draftState.layout === "vertical";
+  const themeRecord = selectedTheme();
+  const title = themeRecord?.title ?? "未命名皮肤";
+  const classes = ["stage", dark ? "dark" : "", vertical ? "vertical" : "", trialMode ? "trialStage" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const identity = `<div class="previewIdentity">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>
+    </svg>
+    ${trialMode ? "试打预览" : "实时预览"}
+    <b>· ${escapeHtml(title)}</b>
+  </div>`;
+  const action = trialMode
+    ? '<button class="stageLink" id="trialCloseButton" type="button">关闭</button>'
+    : `<button class="stageLink" id="previewOpenButton" type="button">
+        试打预览
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M9 2h5v5M14 2L9 7M7 14H2V9M2 14L7 9"/>
+        </svg>
+      </button>`;
+  const input = trialMode
+    ? `<input class="trialInput" id="trialInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" aria-label="试打拼音" placeholder="试试输入 nihao 或 shijie" value="shijian"/>`
+    : `<div class="stageInput" id="stageInput" role="button" tabindex="0" aria-label="打开试打预览">
+        <span>我们约个</span><i class="caret"></i><span class="tail">去山里走走吧。</span>
+      </div>`;
+  const hint = trialMode ? '<div class="trialHint" id="trialHint"></div>' : "";
+  return `<div class="${classes}" data-stage-kind="${kind}">
+    ${sceneSvg(dark, kind)}
+    <div class="stageTop">${identity}${action}</div>
+    ${input}
+    <div class="sample">
+      <div class="panel">
+        <div class="panelPreedit" id="${kind}Preedit">${trialMode ? "" : "shi jian"}</div>
+        <div class="candidateList" id="${kind}Candidates"></div>
+      </div>
+    </div>
+    ${hint}
+  </div>`;
+}
+
+function applyStagePalette(stage, scheme, fontPoint, fontFamily) {
+  if (!stage) {
+    return;
+  }
+  const point = clampNumber(fontPoint, 12, 28, 16);
+  stage.style.setProperty("--accent", scheme.accent);
+  stage.style.setProperty("--contrast", scheme.selectedText);
+  stage.style.setProperty("--panel", scheme.back);
+  stage.style.setProperty("--ink", scheme.candidateText);
+  stage.style.setProperty("--label", scheme.label);
+  stage.style.setProperty("--comment", scheme.comment);
+  stage.style.setProperty("--panel-radius", `${clampNumber(scheme.radius, 0, 24, 13)}px`);
+  stage.style.setProperty("--panel-border-width", `${clampNumber(scheme.borderWidth, 0, 8, 1)}px`);
+  stage.style.setProperty("--panel-border-color", scheme.border);
+  stage.style.setProperty(
+    "--panel-shadow-y",
+    `${(6 + clampNumber(scheme.borderHeight, 0, 8, 1) * 1.2).toFixed(1)}px`,
+  );
+  const panel = stage.querySelector(".panel");
+  if (panel) {
+    panel.style.fontSize = `${point}px`;
+    panel.style.fontFamily = fontFamily || "sans-serif";
+  }
+}
+
+function renderPreview() {
+  const mount = byId("previewMount");
+  const scheme = selectedScheme();
+  const point = clampNumber(draftState.style.fontPoint, 12, 28, 16);
+  mount.innerHTML = stageMarkup("preview", false);
+  const stage = mount.querySelector(".stage");
+  applyStagePalette(stage, scheme, point, selectedFontOption().previewFamily);
+  fitLiveCandidates();
+}
+
+function fillLiveCandidates(visibleCount, totalCount) {
+  const list = byId("previewCandidates");
+  if (!list) {
+    return;
+  }
+  list.replaceChildren();
+  for (let index = 0; index < visibleCount; index += 1) {
+    const entry = document.createElement("span");
+    entry.className = "entry";
+    const label = document.createElement("small");
+    label.textContent = String(index + 1);
+    entry.append(label, document.createTextNode(SAMPLE_WORDS[index]));
+    if (index === 0 || index === 1) {
+      const note = document.createElement("em");
+      note.textContent = index === 0 ? "shi'jian" : "shi";
+      entry.append(note);
+    }
+    list.append(entry);
+  }
+  if (visibleCount < totalCount) {
+    const more = document.createElement("span");
+    more.className = "more";
+    more.textContent = `另有 ${totalCount - visibleCount} 个`;
+    list.append(more);
+  }
+}
+
+function previewCandidatesFit() {
+  const mount = byId("previewMount");
+  const stage = mount?.querySelector(".stage");
+  const sample = stage?.querySelector(".sample");
+  const list = stage?.querySelector(".candidateList");
+  const lastEntry = list?.lastElementChild;
+  if (!sample || !list || !lastEntry) {
+    return true;
+  }
+  const sampleRect = sample.getBoundingClientRect();
+  const listRect = list.getBoundingClientRect();
+  const lastRect = lastEntry.getBoundingClientRect();
+  if (stage.classList.contains("vertical")) {
+    return listRect.bottom <= sampleRect.bottom + 0.5
+      && Math.max(listRect.right, lastRect.right) <= sampleRect.right + 0.5;
+  }
+  return lastRect.right <= sampleRect.right + 0.5
+    && Math.max(listRect.bottom, lastRect.bottom) <= sampleRect.bottom + 0.5;
+}
+
+function fitLiveCandidates() {
+  const total = clampNumber(draftState.pageSize, 3, 9, 7);
+  let visible = total;
+  while (visible >= 2) {
+    fillLiveCandidates(visible, total);
+    if (previewCandidatesFit() || visible === 2) {
+      break;
+    }
+    visible -= 1;
+  }
+}
+
+function renderSkins() {
+  const themes = appSnapshot.themes;
+  const pages = pageCount(themes.length, SKINS_PER_PAGE);
+  selectedPage = Math.max(0, Math.min(pages - 1, selectedPage));
+  const start = selectedPage * SKINS_PER_PAGE;
+  const visible = themes.slice(start, start + SKINS_PER_PAGE);
+  const grid = byId("skinGrid");
+  if (visible.length === 0) {
+    grid.innerHTML = '<div class="skinHint">暂无可用的皮肤配置。</div>';
+  } else {
+    grid.innerHTML = visible.map((themeRecord) => {
+      const selected = themeRecord.id === draftState.selectedThemeId;
+      const applied = themeRecord.id === appSnapshot.appliedThemeId;
+      return `<button
+        class="skin${applied ? " applied" : ""}"
+        type="button"
+        role="option"
+        data-theme-id="${escapeHtml(themeRecord.id)}"
+        aria-selected="${selected}"
+        aria-pressed="${selected}"
+        title="${escapeHtml(themeRecord.detail || themeRecord.title)}"
+      >
+        <span class="swatch">
+          <i style="background:${themeRecord.light.accent}"></i>
+          <i style="background:${themeRecord.dark.accent}"></i>
+        </span>
+        <span class="skinName">${escapeHtml(themeRecord.title)}</span>
+      </button>`;
+    }).join("");
+  }
+  const pager = byId("pager");
+  pager.hidden = pages <= 1;
+  byId("pageLabel").textContent = `${selectedPage + 1} / ${pages}`;
+  byId("previousPageButton").disabled = selectedPage === 0 || isBusy;
+  byId("nextPageButton").disabled = selectedPage >= pages - 1 || isBusy;
+}
+
+function renderIssues() {
+  const banner = byId("issueBanner");
+  const issues = appSnapshot.issues ?? [];
+  banner.hidden = issues.length === 0;
+  banner.innerHTML = issues
+    .map((item) => `<div>${escapeHtml(item.file || "主题")}：${escapeHtml(item.message)}</div>`)
+    .join("");
+}
+
+function renderModeAndLayout() {
+  for (const button of byId("modeGroup").querySelectorAll("button[value]")) {
+    button.setAttribute("aria-pressed", String(button.value === draftState.appearanceMode));
+    button.disabled = isBusy;
+  }
+  for (const button of byId("layoutGroup").querySelectorAll("button[value]")) {
+    button.setAttribute("aria-pressed", String(button.value === draftState.layout));
+    button.disabled = isBusy;
+  }
+}
+
+function renderSelectOptions() {
+  const pageSizeSelect = byId("pageSizeSelect");
+  if (pageSizeSelect.options.length === 0) {
+    for (const value of PAGE_SIZES) {
+      pageSizeSelect.add(new Option(String(value), String(value)));
+    }
+  }
+  pageSizeSelect.value = String(draftState.pageSize);
+  pageSizeSelect.disabled = isBusy;
+
+  const fontSelect = byId("fontSelect");
+  fontSelect.replaceChildren();
+  const fontOptions = [...appSnapshot.style.fontOptions];
+  if (!fontOptions.some((item) => item.value === draftState.style.fontFace)) {
+    fontOptions.push({
+      title: draftState.style.fontFace,
+      value: draftState.style.fontFace,
+      previewFamily: `"${draftState.style.fontFace}", sans-serif`,
+    });
+  }
+  for (const option of fontOptions) {
+    const element = new Option(option.title, option.value);
+    element.title = option.previewFamily;
+    fontSelect.add(element);
+  }
+  fontSelect.value = draftState.style.fontFace;
+  fontSelect.disabled = isBusy;
+
+  const fontSizeSelect = byId("fontSizeSelect");
+  if (fontSizeSelect.options.length === 0) {
+    for (let size = 12; size <= 28; size += 1) {
+      fontSizeSelect.add(new Option(`${size} px`, String(size)));
+    }
+  }
+  fontSizeSelect.value = String(draftState.style.fontPoint);
+  fontSizeSelect.disabled = isBusy;
+}
+
+function renderControls() {
+  renderModeAndLayout();
+  renderSelectOptions();
+
+  const capabilities = appSnapshot.capabilities;
+  const themeRecord = selectedTheme();
+  const canEdit = Boolean(
+    capabilities.editTheme && themeRecord?.isUser && themeRecord.origin === "user",
+  );
+  const canDelete = Boolean(
+    capabilities.deleteTheme && themeRecord?.isUser && themeRecord.origin === "user",
+  );
+  const userThemes = appSnapshot.themes.filter((item) => item.isUser);
+
+  byId("addSkinButton").hidden = !capabilities.createTheme;
+  byId("addSkinButton").disabled = isBusy || !capabilities.createTheme;
+  byId("editButton").disabled = isBusy || !canEdit;
+  byId("deleteButton").disabled = isBusy || !canDelete;
+  const manageButton = byId("manageButton");
+  manageButton.hidden = !capabilities.batchManage || userThemes.length === 0;
+  manageButton.disabled = isBusy || !capabilities.batchManage;
+  byId("advancedLink").hidden = !capabilities.advanced;
+  byId("advancedLink").disabled = isBusy || !capabilities.advanced;
+  byId("openFolderButton").disabled = isBusy || !capabilities.openFolder;
+
+  const dirty = hasDraftChanges();
+  byId("applyButton").disabled = isBusy || !dirty;
+  byId("cancelButton").disabled = isBusy || !dirty;
+  byId("resetButton").disabled = isBusy;
+
+  const selectedIsApplied = draftState.selectedThemeId === appSnapshot.appliedThemeId
+    && !themeDirty;
+  byId("skinHint").textContent = selectedIsApplied
+    ? "已应用"
+    : draftState.selectedThemeId
+      ? "待应用"
+      : "";
+}
+
+function renderAll() {
+  renderPreview();
+  renderSkins();
+  renderIssues();
+  renderControls();
+  byId("app").classList.remove("is-loading");
+}
+
+function acceptSnapshot(rawState, { preserveDraft = false, selectThemeId = null } = {}) {
+  const nextSnapshot = normalizeSnapshot(rawState);
+  const previousDraft = draftState ? cloneValue(draftState) : null;
+  const previousSnapshot = appSnapshot;
+  appSnapshot = nextSnapshot;
+  baselineDraft = baselineFromSnapshot(nextSnapshot);
+  if (preserveDraft && previousDraft) {
+    draftState = previousDraft;
+    draftState.selectedThemeId = nextSnapshot.themes.some((item) => item.id === selectThemeId)
+      ? selectThemeId
+      : nextSnapshot.themes.some((item) => item.id === draftState.selectedThemeId)
+        ? draftState.selectedThemeId
+        : nextSnapshot.selectedThemeId;
+    const hasFont = nextSnapshot.style.fontOptions.some(
+      (item) => item.value === draftState.style.fontFace,
+    );
+    if (!hasFont) {
+      draftState.style.fontFace = nextSnapshot.style.fontFace;
+    }
+    if (
+      previousSnapshot
+      && previousDraft.style.fontPoint === previousSnapshot.style.fontPoint
+    ) {
+      draftState.style.fontPoint = nextSnapshot.style.fontPoint;
+    }
+  } else {
+    draftState = draftFromSnapshot(nextSnapshot);
+    themeDirty = false;
+  }
+  keepSelectedThemeVisible();
+  renderAll();
+}
+
+async function refreshSnapshot(options = {}) {
+  const rawState = await appBridge.request("getState");
+  acceptSnapshot(rawState, options);
+}
+
+function themeDraftPayload() {
+  const resolved = validateThemeDraft(
+    byId("customNameInput").value,
+    themeDraftState.light,
+    themeDraftState.dark,
+  );
+  if (!resolved.ok) {
+    throw new Error(resolved.error);
+  }
+  return {
+    title: resolved.title,
+    light: schemePayload(themeDraftState.light),
+    dark: schemePayload(themeDraftState.dark),
+  };
+}
+
+function syncCustomFields() {
+  if (!themeDraftState) {
+    return;
+  }
+  for (const button of byId("schemeTabs").querySelectorAll("button[value]")) {
+    button.setAttribute("aria-pressed", String(button.value === themeDraftState.schemeMode));
+  }
+  const scheme = themeDraftState[themeDraftState.schemeMode];
+  for (const tile of byId("colorGrid").querySelectorAll(".colorTile")) {
+    const input = tile.querySelector("input[type='color']");
+    const value = normalizeHex(scheme[input.dataset.key], "#ffffff");
+    input.value = value;
+    tile.querySelector("code").textContent = value.toUpperCase();
+  }
+  for (const field of METRIC_FIELDS) {
+    const input = byId("metricGrid").querySelector(`input[data-metric="${field.key}"]`);
+    if (input) {
+      input.value = String(clampNumber(scheme[field.key], field.min, field.max, field.fallback));
+    }
+  }
+  byId("colorCaption").textContent =
+    `${SCHEME_MODE_LABELS[themeDraftState.schemeMode]}方案 · ${COLOR_FIELDS.length} 项`;
+  updateCustomPreview();
+}
+
+function updateCustomPreview() {
+  if (!themeDraftState) {
+    return;
+  }
+  const scheme = themeDraftState[themeDraftState.schemeMode];
+  const preview = byId("customPreview");
+  preview.classList.toggle("dark", themeDraftState.schemeMode === "dark");
+  preview.style.setProperty("--cp-back", scheme.back);
+  preview.style.setProperty("--cp-accent", scheme.accent);
+  preview.style.setProperty("--cp-text", scheme.candidateText);
+  preview.style.setProperty("--cp-contrast", scheme.selectedText);
+  preview.style.setProperty("--cp-border", scheme.border);
+  preview.style.setProperty("--cp-radius", `${clampNumber(scheme.radius, 0, 24, 13)}px`);
+  preview.style.setProperty("--cp-border-width", `${clampNumber(scheme.borderWidth, 0, 8, 1)}px`);
+  preview.style.setProperty(
+    "--cp-shadow-y",
+    `${(6 + clampNumber(scheme.borderHeight, 0, 8, 1) * 1.2).toFixed(1)}px`,
+  );
+  byId("customPreviewWindow").style.fontSize =
+    `${Math.min(clampNumber(scheme.fontPoint, 12, 28, 16), 17)}px`;
+}
+
+function openThemeDialog() {
+  const themeRecord = selectedTheme();
+  const editing = Boolean(themeRecord?.isUser && themeRecord.origin === "user");
+  if (editing && !appSnapshot.capabilities.editTheme) {
+    return;
+  }
+  if (!editing && !appSnapshot.capabilities.createTheme) {
+    return;
+  }
+  const source = themeRecord;
+  const userCount = appSnapshot.themes.filter((item) => item.isUser).length;
+  themeDraftState = {
+    isEdit: editing,
+    themeId: editing ? source.id : null,
+    sourceThemeId: source?.id ?? appSnapshot.themes[0]?.id ?? null,
+    schemeMode: isDarkPreview() ? "dark" : "light",
+    light: source
+      ? customSchemeFromTheme(source, "light", draftState.style)
+      : customSchemeFromTheme(null, "light", draftState.style),
+    dark: source
+      ? customSchemeFromTheme(source, "dark", draftState.style)
+      : customSchemeFromTheme(null, "dark", draftState.style),
+  };
+  byId("customTitle").textContent = editing ? "编辑皮肤" : "自定义皮肤";
+  byId("customSubtitle").textContent = editing
+    ? "修改后会写回当前自定义皮肤，点击「应用」后生效"
+    : "浅色与深色各保存一套配色与窗口细节";
+  byId("customSubmitButton").textContent = editing ? "保存修改" : "添加皮肤";
+  byId("customNameInput").value = editing
+    ? source.title
+    : `我的皮肤 ${userCount + 1}`;
+  byId("customError").textContent = "";
+  syncCustomFields();
+  byId("customDialog").showModal();
+  byId("customNameInput").focus();
+  byId("customNameInput").select();
+}
+
+async function submitCustomForm(event) {
+  event.preventDefault();
+  if (!themeDraftState || isBusy) {
+    return;
+  }
+  byId("customError").textContent = "";
+  let payload;
+  try {
+    payload = themeDraftPayload();
+  } catch (error) {
+    byId("customError").textContent = error.message;
+    return;
+  }
+  isBusy = true;
+  byId("customSubmitButton").disabled = true;
+  byId("customCancelButton").disabled = true;
+  try {
+    const editing = themeDraftState.isEdit;
+    const params = editing
+      ? { themeId: themeDraftState.themeId, ...payload }
+      : { sourceThemeId: themeDraftState.sourceThemeId, ...payload };
+    const response = await appBridge.request(editing ? "updateTheme" : "createTheme", params);
+    const selectedThemeId = editing
+      ? themeDraftState.themeId
+      : response?.createdThemeId ?? null;
+    if (editing) {
+      themeDirty = true;
+    }
+    byId("customDialog").close();
+    await refreshSnapshot({
+      preserveDraft: true,
+      selectThemeId: selectedThemeId,
+    });
+    setStatus(
+      editing
+        ? "修改已保存，点击「应用」后生效。"
+        : "已添加自定义皮肤，点击「应用」后生效。",
+      "info",
+    );
+  } catch (error) {
+    byId("customError").textContent = error.message;
+  } finally {
+    isBusy = false;
+    byId("customSubmitButton").disabled = false;
+    byId("customCancelButton").disabled = false;
+    renderControls();
+  }
+}
+
+function handleCustomColorInput(event) {
+  if (!themeDraftState || !event.target.matches("input[type='color'][data-key]")) {
+    return;
+  }
+  const key = event.target.dataset.key;
+  if (!COLOR_FIELDS.some((field) => field.key === key)) {
+    return;
+  }
+  const current = themeDraftState[themeDraftState.schemeMode];
+  const value = normalizeHex(event.target.value, current[key]);
+  current[key] = value;
+  event.target.value = value;
+  event.target.closest(".colorTile").querySelector("code").textContent = value.toUpperCase();
+  updateCustomPreview();
+}
+
+function handleCustomMetricInput(event) {
+  if (!themeDraftState || !event.target.matches("input[data-metric]")) {
+    return;
+  }
+  const field = METRIC_FIELDS.find((item) => item.key === event.target.dataset.metric);
+  if (!field || event.target.value === "") {
+    return;
+  }
+  const current = themeDraftState[themeDraftState.schemeMode];
+  current[field.key] = clampNumber(event.target.value, field.min, field.max, field.fallback);
+  updateCustomPreview();
+}
+
+function normalizeCustomMetricInput(event) {
+  if (!themeDraftState || !event.target.matches("input[data-metric]")) {
+    return;
+  }
+  const field = METRIC_FIELDS.find((item) => item.key === event.target.dataset.metric);
+  if (!field) {
+    return;
+  }
+  const current = themeDraftState[themeDraftState.schemeMode];
+  const value = clampNumber(event.target.value, field.min, field.max, field.fallback);
+  current[field.key] = value;
+  event.target.value = String(value);
+  updateCustomPreview();
+}
+
+function trialCandidatesFor(rawValue) {
+  const key = rawValue.toLowerCase().replaceAll("'", "");
+  if (!key) {
+    return [];
+  }
+  if (TRIAL_EXAMPLES[key]) {
+    return TRIAL_EXAMPLES[key];
+  }
+  const matches = Object.keys(TRIAL_EXAMPLES).filter((example) => example.startsWith(key));
+  return [...new Set(matches.flatMap((example) => TRIAL_EXAMPLES[example]))];
+}
+
+function highlightTrialCandidate() {
+  const list = byId("trialCandidates");
+  if (!list) {
+    return;
+  }
+  for (const [index, item] of [...list.children].entries()) {
+    item.classList.toggle("chosen", index === trialState.active);
+  }
+  list.children[trialState.active]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function updateTrialResults() {
+  const field = byId("trialInput");
+  const list = byId("trialCandidates");
+  const panel = list?.closest(".panel");
+  const preedit = byId("trialPreedit");
+  const hint = byId("trialHint");
+  if (!field || !list || !panel || !preedit || !hint) {
+    return;
+  }
+  const raw = field.value.match(/[a-z']+$/i)?.[0] ?? "";
+  const start = field.value.length - raw.length;
+  const key = raw.toLowerCase().replaceAll("'", "");
+  const entries = trialCandidatesFor(key).slice(0, clampNumber(draftState.pageSize, 3, 9, 7));
+  trialState = { entries, active: 0, raw, key, start };
+  list.replaceChildren();
+  panel.hidden = entries.length === 0;
+  preedit.textContent = key === "shijian" ? "shi jian" : raw;
+  if (key && entries.length === 0) {
+    hint.textContent = "示例词库未收录该拼音，试试 nihao、shijie 或 shijian";
+  } else {
+    hint.textContent = "示例词库 · 输入拼音，方向键切换，空格或数字键选词";
+  }
+  if (entries.length === 0) {
+    return;
+  }
+  entries.forEach((word, index) => {
+    const entry = document.createElement("button");
+    entry.type = "button";
+    entry.className = "entry";
+    entry.dataset.index = String(index);
+    const label = document.createElement("small");
+    label.textContent = String(index + 1);
+    entry.append(label, document.createTextNode(word));
+    if (index === 0 && key.length > 2) {
+      const note = document.createElement("em");
+      note.textContent = key === "shijian" ? "shi'jian" : key;
+      entry.append(note);
+    }
+    list.append(entry);
+  });
+  highlightTrialCandidate();
+}
+
+function selectTrialCandidate(index) {
+  if (!trialState.entries[index]) {
+    return;
+  }
+  const field = byId("trialInput");
+  field.value = field.value.slice(0, trialState.start) + trialState.entries[index];
+  updateTrialResults();
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+function handleTrialKeydown(event) {
+  if (
+    event.isComposing
+    || event.ctrlKey
+    || event.metaKey
+    || event.altKey
+    || trialState.entries.length === 0
+  ) {
+    return;
+  }
+  if (["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(event.key)) {
+    event.preventDefault();
+    const step = ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 1;
+    trialState.active =
+      (trialState.active + step + trialState.entries.length) % trialState.entries.length;
+    highlightTrialCandidate();
+    return;
+  }
+  if (event.key === " " || event.key === "Enter" || /^[1-9]$/.test(event.key)) {
+    event.preventDefault();
+    const offset = event.key.length === 1 && event.key !== " "
+      ? Number(event.key) - 1
+      : trialState.active;
+    selectTrialCandidate(offset);
+  }
+}
+
+function trialStageHeight() {
+  const size = clampNumber(draftState.style.fontPoint, 12, 28, 16);
+  const count = clampNumber(draftState.pageSize, 3, 9, 7);
+  const height = draftState.layout === "vertical"
+    ? 164 + size * 1.25 + (size * 1.25 + 9) * count
+    : 194 + size * 2.5;
+  return Math.ceil(height);
+}
+
+function renderTrialStage(initialValue = "shijian") {
+  const dialog = byId("trialDialog");
+  dialog.innerHTML = `<div class="trialWrap">${stageMarkup("trial", true)}</div>`;
+  const stage = dialog.querySelector(".stage");
+  const scheme = selectedScheme();
+  applyStagePalette(
+    stage,
+    scheme,
+    clampNumber(draftState.style.fontPoint, 12, 28, 16),
+    selectedFontOption().previewFamily,
+  );
+  stage.style.height = `${trialStageHeight()}px`;
+  const field = byId("trialInput");
+  if (field) {
+    field.value = initialValue;
+  }
+  updateTrialResults();
+  if (field) {
+    field.focus();
+    field.select();
+  }
+}
+
+function openTrialDialog() {
+  const dialog = byId("trialDialog");
+  if (dialog.open) {
+    return;
+  }
+  renderTrialStage("shijian");
+  dialog.showModal();
+  byId("trialInput")?.focus();
+  byId("trialInput")?.select();
+}
+
+function closeTrialDialog() {
+  const dialog = byId("trialDialog");
+  if (dialog.open) {
+    dialog.close();
+  }
+}
+
+function applyDraft() {
+  if (!draftState || isBusy || !hasDraftChanges()) {
+    return;
+  }
+  isBusy = true;
+  renderControls();
+  setStatus("正在保存外观设置…", "info");
+  const draftPayload = {
+    appearanceMode: draftState.appearanceMode,
+    layout: draftState.layout,
+    pageSize: draftState.pageSize,
+    themeId: draftState.selectedThemeId,
+    style: {
+      fontFace: draftState.style.fontFace,
+      fontPoint: draftState.style.fontPoint,
+    },
+  };
+  appBridge.request("apply", { draft: draftPayload })
+    .then(async (response) => {
+      const rawState = response?.state ?? await appBridge.request("getState");
+      acceptSnapshot(rawState);
+      setStatus("外观设置已应用。", "success");
+    })
+    .catch((error) => {
+      setStatus(`应用失败：${error.message}`, "error");
+    })
+    .finally(() => {
+      isBusy = false;
+      renderControls();
+    });
+}
+
+async function cancelDraft() {
+  if (isBusy) {
+    return;
+  }
+  try {
+    await refreshSnapshot();
+    setStatus("已撤销未应用的更改。", "info");
+  } catch (error) {
+    setStatus(`刷新失败：${error.message}`, "error");
+  }
+}
+
+async function resetDraft() {
+  if (isBusy) {
+    return;
+  }
+  try {
+    const defaults = await appBridge.request("getDefaults");
+    const defaultThemeId = defaults.themeId ?? defaults.selectedThemeId;
+    draftState.appearanceMode = ["system", "light", "dark"].includes(defaults.appearanceMode)
+      ? defaults.appearanceMode
+      : "system";
+    draftState.layout = ["horizontal", "vertical"].includes(defaults.layout)
+      ? defaults.layout
+      : "horizontal";
+    draftState.pageSize = clampNumber(defaults.pageSize, 3, 9, 7);
+    if (defaultThemeId && appSnapshot.themes.some((item) => item.id === defaultThemeId)) {
+      draftState.selectedThemeId = defaultThemeId;
+    }
+    if (defaults.style?.fontFace) {
+      const available = appSnapshot.style.fontOptions.some(
+        (item) => item.value === defaults.style.fontFace,
+      );
+      if (available) {
+        draftState.style.fontFace = defaults.style.fontFace;
+      }
+    }
+    draftState.style.fontPoint = clampNumber(defaults.style?.fontPoint, 12, 28, 16);
+    keepSelectedThemeVisible();
+    renderAll();
+    refreshDraftStatus();
+  } catch (error) {
+    setStatus(`恢复默认失败：${error.message}`, "error");
+  }
+}
+
+async function deleteSelectedTheme() {
+  const themeRecord = selectedTheme();
+  if (
+    !themeRecord?.isUser
+    || themeRecord.origin !== "user"
+    || !appSnapshot.capabilities.deleteTheme
+    || isBusy
+  ) {
+    return;
+  }
+  isBusy = true;
+  renderControls();
+  try {
+    const response = await appBridge.request("deleteTheme", { themeId: themeRecord.id });
+    if (response?.cancelled) {
+      setStatus("已取消删除。", "info");
+      return;
+    }
+    const rawState = response?.state ?? await appBridge.request("getState");
+    acceptSnapshot(rawState);
+    setStatus(`已删除自定义皮肤「${themeRecord.title}」。`, "success");
+  } catch (error) {
+    setStatus(`删除失败：${error.message}`, "error");
+  } finally {
+    isBusy = false;
+    renderControls();
+  }
+}
+
+async function openThemeManager() {
+  if (isBusy) {
+    return;
+  }
+  try {
+    const response = await appBridge.request("manageThemes", {});
+    if (response?.state) {
+      acceptSnapshot(response.state);
+    }
+    setStatus("已打开自定义皮肤管理。", "info");
+  } catch (error) {
+    setStatus(`无法打开管理窗口：${error.message}`, "error");
+  }
+}
+
+async function openFolder() {
+  try {
+    await appBridge.request("openFolder", {});
+    setStatus("已打开主题目录。", "info");
+  } catch (error) {
+    setStatus(`无法打开主题目录：${error.message}`, "error");
+  }
+}
+
+async function openAdvanced() {
+  try {
+    const response = await appBridge.request("openAdvanced", {});
+    setStatus(
+      response?.demo ? "桌面端会在这里进入完整的高级设置。" : "已打开高级设置。",
+      "info",
+    );
+  } catch (error) {
+    setStatus(`无法打开高级设置：${error.message}`, "error");
+  }
+}
+
+function buildStaticControls() {
+  byId("colorGrid").innerHTML = COLOR_FIELDS.map((field) => `
+    <label class="colorTile">
+      <input type="color" data-key="${field.key}" aria-label="${escapeHtml(field.label)}"/>
+      <span>
+        <b>${escapeHtml(field.label)}</b>
+        <code></code>
+      </span>
+    </label>
+  `).join("");
+  byId("metricGrid").innerHTML = METRIC_FIELDS.map((field) => `
+    <label class="metric">
+      <span>${escapeHtml(field.label)}</span>
+      <em>
+        <input
+          type="number"
+          data-metric="${field.key}"
+          min="${field.min}"
+          max="${field.max}"
+          step="1"
+          inputmode="numeric"
+          aria-label="${escapeHtml(field.label)}"
+        />
+        <i>px</i>
+      </em>
+    </label>
+  `).join("");
+}
+
+function bindEvents() {
+  byId("modeGroup").addEventListener("click", (event) => {
+    const button = event.target.closest("button[value]");
+    if (!button || isBusy) {
+      return;
+    }
+    draftState.appearanceMode = button.value;
+    renderAll();
+    refreshDraftStatus();
+  });
+
+  byId("layoutGroup").addEventListener("click", (event) => {
+    const button = event.target.closest("button[value]");
+    if (!button || isBusy) {
+      return;
+    }
+    draftState.layout = button.value;
+    renderAll();
+    refreshDraftStatus();
+  });
+
+  byId("pageSizeSelect").addEventListener("change", (event) => {
+    draftState.pageSize = clampNumber(event.target.value, 3, 9, 7);
+    renderAll();
+    refreshDraftStatus();
+  });
+
+  byId("fontSelect").addEventListener("change", (event) => {
+    draftState.style.fontFace = event.target.value;
+    renderAll();
+    refreshDraftStatus();
+  });
+
+  byId("fontSizeSelect").addEventListener("change", (event) => {
+    draftState.style.fontPoint = clampNumber(event.target.value, 12, 28, 16);
+    renderAll();
+    refreshDraftStatus();
+  });
+
+  byId("previousPageButton").addEventListener("click", () => {
+    selectedPage = Math.max(0, selectedPage - 1);
+    renderSkins();
+  });
+
+  byId("nextPageButton").addEventListener("click", () => {
+    selectedPage += 1;
+    renderSkins();
+  });
+
+  byId("skinGrid").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-theme-id]");
+    if (!button || isBusy || draftState.selectedThemeId === button.dataset.themeId) {
+      return;
+    }
+    draftState.selectedThemeId = button.dataset.themeId;
+    renderAll();
+    refreshDraftStatus();
+  });
+
+  byId("skinGrid").addEventListener("dblclick", (event) => {
+    const button = event.target.closest("button[data-theme-id]");
+    if (!button) {
+      return;
+    }
+    const themeRecord = appSnapshot.themes.find((item) => item.id === button.dataset.themeId);
+    if (themeRecord?.isUser) {
+      draftState.selectedThemeId = themeRecord.id;
+      openThemeDialog();
+    }
+  });
+
+  byId("addSkinButton").addEventListener("click", openThemeDialog);
+  byId("editButton").addEventListener("click", openThemeDialog);
+  byId("deleteButton").addEventListener("click", deleteSelectedTheme);
+  byId("manageButton").addEventListener("click", openThemeManager);
+  byId("openFolderButton").addEventListener("click", openFolder);
+  byId("advancedLink").addEventListener("click", openAdvanced);
+  byId("resetButton").addEventListener("click", resetDraft);
+  byId("cancelButton").addEventListener("click", cancelDraft);
+  byId("applyButton").addEventListener("click", applyDraft);
+
+  byId("previewMount").addEventListener("click", (event) => {
+    if (event.target.closest("#previewOpenButton") || event.target.closest("#stageInput")) {
+      openTrialDialog();
+    }
+  });
+  byId("previewMount").addEventListener("keydown", (event) => {
+    if (
+      event.target.closest("#stageInput")
+      && (event.key === "Enter" || event.key === " ")
+    ) {
+      event.preventDefault();
+      openTrialDialog();
+    }
+  });
+
+  const trialDialog = byId("trialDialog");
+  trialDialog.addEventListener("click", (event) => {
+    if (event.target === trialDialog || event.target.closest("#trialCloseButton")) {
+      closeTrialDialog();
+      return;
+    }
+    const candidate = event.target.closest(".entry[data-index]");
+    if (candidate) {
+      selectTrialCandidate(Number(candidate.dataset.index));
+    }
+  });
+  trialDialog.addEventListener("input", (event) => {
+    if (event.target.id === "trialInput" && !event.isComposing) {
+      updateTrialResults();
+    }
+  });
+  trialDialog.addEventListener("compositionend", (event) => {
+    if (event.target.id === "trialInput") {
+      updateTrialResults();
+    }
+  });
+  trialDialog.addEventListener("keydown", (event) => {
+    if (event.target.id === "trialInput") {
+      handleTrialKeydown(event);
+    }
+  });
+  trialDialog.addEventListener("close", () => {
+    trialDialog.replaceChildren();
+    byId("previewOpenButton")?.focus();
+  });
+
+  const customDialog = byId("customDialog");
+  customDialog.addEventListener("click", (event) => {
+    if (event.target === customDialog) {
+      customDialog.close();
+    }
+  });
+  byId("customForm").addEventListener("submit", submitCustomForm);
+  byId("customCancelButton").addEventListener("click", () => customDialog.close());
+  byId("schemeTabs").addEventListener("click", (event) => {
+    const button = event.target.closest("button[value]");
+    if (!button || !themeDraftState) {
+      return;
+    }
+    themeDraftState.schemeMode = button.value;
+    syncCustomFields();
+  });
+  byId("colorGrid").addEventListener("input", handleCustomColorInput);
+  byId("metricGrid").addEventListener("input", handleCustomMetricInput);
+  byId("metricGrid").addEventListener("focusout", normalizeCustomMetricInput);
+
+  systemDark.addEventListener("change", () => {
+    if (!draftState) {
+      return;
+    }
+    renderPreview();
+    if (byId("trialDialog").open) {
+      const field = byId("trialInput");
+      const value = field?.value ?? "shijian";
+      renderTrialStage(value);
+    }
+  });
+}
+
+async function initialize() {
+  appBridge = createBridge();
+  buildStaticControls();
+  bindEvents();
+  try {
+    await refreshSnapshot();
+    refreshDraftStatus();
+    appBridge.onEvent((event) => {
+      if (event.event !== "refresh") {
+        return;
+      }
+      refreshSnapshot()
+        .then(() => setStatus("外观设置已更新。", "info"))
+        .catch((error) => setStatus(`刷新失败：${error.message}`, "error"));
+    });
+  } catch (error) {
+    byId("app").classList.remove("is-loading");
+    setStatus(`读取外观设置失败：${error.message}`, "error");
+  }
+}
+
+initialize();
+
+})();
+    </script>
+  </body>
+</html>
