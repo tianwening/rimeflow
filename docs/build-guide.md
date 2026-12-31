@@ -98,7 +98,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ..\..\scripts\build-windows-
 脚本构建 `rimeflow_sync_core.dll` 并放到 `output\` 与 `output\Win32\`；`install.nsi` 在
 `RIMEFLOW_BUILD=1` 时将该 DLL 装入安装目录，`scripts/signing/sign-windows-artifacts.ps1`
 也会在存在时签名它。`client-weasel.yml` 在 `rimeflow_build` 为真时自动执行此步骤。
-该 Windows 接线尚未经过实际 MSVC 编译与实机联调。
+行云笺版本打包前会检查 TSF DLL、安装工具、后台管道以及 ARM64 转发 DLL 的产品标识，也会检查展开后的 NSIS 安装和卸载命令。发布构建要求齐备的 ARM 载荷。
 
 CI 从 `.github/upstream-pins.json` 读取 Weasel pin 对应的 librime 版本，使用官方
 `get-rime.ps1 -use dev -tag <librime_version>` 获取预构建 Rime 依赖，然后执行
@@ -195,6 +195,7 @@ export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain
 - IMK 连接名：`RimeFlow_Connection`
 - 用户目录：`~/Library/RimeFlow`（不会读取或写入 `~/Library/Rime`）
 - 日志目录：临时目录下的 `rimeflow`
+- 启动保护记录：`rimeflow_launch.json`，与鼠须管的 `squirrel_launch.json` 独立
 - Rime `distribution_code_name` / `app_name`：`RimeFlow` / `rime.rimeflow`
 
 该模式使用独立的 `resources/Info-RimeFlow.plist` 与 `resources/rimeflow/InfoPlist.xcstrings`，
@@ -203,6 +204,9 @@ export RIMEFLOW_SIGN_KEYCHAIN="$HOME/Library/Keychains/rimeflow-signing.keychain
 和专用 EdDSA 更新公钥。构建仍保留上游 Squirrel 源码归属和 LICENSE；应用图标与菜单栏图标
 使用自有的 `resources/RimeFlow.icns`/`rimeflow.pdf`，默认 `RIMEFLOW_BUILD=0` 构建仍保留
 上游 `Rime.icon`/`rime.pdf`。
+
+安装脚本按 Bundle ID 退出旧的行云笺进程，注册并启用行云笺输入源。macOS 自行管理
+输入法菜单、光标旁徽标和相应的图标缓存。用户从输入法菜单主动选择行云笺。
 
 固定自签名构建（RimeFlow 模式必需；上游兼容模式可选）：
 

@@ -68,6 +68,9 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Verify macOS input method coexistence
+        run: bash scripts/verify-coexistence.sh
+
       - name: Prepare pinned rime-ice resource
         if: inputs.rimeflow_build
         working-directory: .

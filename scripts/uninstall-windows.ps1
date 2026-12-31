@@ -6,13 +6,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$uninstallKeys = @(
+  "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RimeFlow",
+  "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\RimeFlow"
+)
 
 function Get-UninstallRecord {
-  $paths = @(
-    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Weasel",
-    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Weasel"
-  )
-  foreach ($path in $paths) {
+  foreach ($path in $uninstallKeys) {
     if (Test-Path -LiteralPath $path) {
       $record = Get-ItemProperty -LiteralPath $path
       if ($record.UninstallString) {
@@ -26,52 +26,32 @@ function Get-UninstallRecord {
 function Get-UninstallerPath {
   param([Parameter(Mandatory = $true)]$Record)
 
-  if ($Record.InstallLocation) {
-    $candidate = Join-Path $Record.InstallLocation "uninstall.exe"
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-      return $candidate
-    }
+  $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+  $expectedRoot = Join-Path $programFiles "RimeFlow\input-method"
+  if ($Record.InstallLocation -ne $expectedRoot) {
+    throw "The RimeFlow uninstall record does not match its dedicated installation directory."
   }
-
-  $command = [string]$Record.UninstallString
-  if ($command -match '^\s*"([^"]+)"') {
-    $candidate = $Matches[1]
-  } else {
-    $candidate = ($command -split '\s+', 2)[0]
+  $candidate = Join-Path $expectedRoot "uninstall.exe"
+  if (-not (Test-Path -LiteralPath $candidate -PathType Leaf) -or
+      (Get-Item -LiteralPath $candidate).VersionInfo.ProductName -ne "RimeFlow") {
+    throw "Unable to locate an isolated RimeFlow uninstaller."
   }
-  if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-    return $candidate
-  }
-
-  foreach ($root in @(
-      "HKLM:\SOFTWARE\Rime\Weasel",
-      "HKLM:\SOFTWARE\WOW6432Node\Rime\Weasel")) {
-    if (Test-Path -LiteralPath $root) {
-      $weaselRoot = (Get-ItemProperty -LiteralPath $root).WeaselRoot
-      if ($weaselRoot) {
-        $candidate = Join-Path $weaselRoot "uninstall.exe"
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-          return $candidate
-        }
-      }
-    }
-  }
-  throw "Unable to locate the installed Weasel uninstaller."
+  return $candidate
 }
 
 $record = Get-UninstallRecord
 if ($null -eq $record) {
-  Write-Host "Weasel is not installed; nothing to remove."
+  Write-Host "No isolated RimeFlow installation found. The Weasel uninstall record was left alone."
   exit 0
 }
 
 $uninstaller = Get-UninstallerPath -Record $record
 $installRoot = Split-Path -Parent $uninstaller
-$userData = if (Test-Path -LiteralPath "HKCU:\Software\Rime\Weasel") {
-  $configured = (Get-ItemProperty -LiteralPath "HKCU:\Software\Rime\Weasel").RimeUserDir
-  if ($configured) { $configured } else { Join-Path $env:APPDATA "Rime" }
+$userData = if (Test-Path -LiteralPath "HKCU:\Software\Rime\RimeFlow") {
+  $configured = (Get-ItemProperty -LiteralPath "HKCU:\Software\Rime\RimeFlow").RimeUserDir
+  if ($configured) { $configured } else { Join-Path $env:APPDATA "RimeFlow" }
 } else {
-  Join-Path $env:APPDATA "Rime"
+  Join-Path $env:APPDATA "RimeFlow"
 }
 
 Write-Host "Uninstaller: $uninstaller"
@@ -90,7 +70,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 if (-not $Yes) {
-  $reply = Read-Host "Uninstall Weasel/current RimeFlow Weasel package? User data will be kept. [y/N]"
+  $reply = Read-Host "Uninstall RimeFlow? User data will be kept. [y/N]"
   if ($reply -notmatch '^(?i:y|yes)$') {
     Write-Host "Cancelled."
     exit 1
@@ -116,10 +96,7 @@ $deadline = (Get-Date).AddSeconds(180)
 $completed = $false
 while ((Get-Date) -lt $deadline) {
   $rootExists = Test-Path -LiteralPath $installRoot
-  $receiptExists = (
-    (Test-Path -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Weasel") -or
-    (Test-Path -LiteralPath "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Weasel")
-  )
+  $receiptExists = $null -ne (Get-UninstallRecord)
   if (-not $rootExists -and -not $receiptExists) {
     $completed = $true
     break

@@ -133,9 +133,13 @@ $outputRoot = Join-Path $root "output"
 if (-not (Test-Path -LiteralPath $outputRoot -PathType Container)) {
   throw "Weasel output directory was not found: $outputRoot"
 }
+$rimeflowBuild = if ($env:RIMEFLOW_BUILD -eq "1") { "1" } else { "0" }
+$makensis = Resolve-Makensis
+if ($rimeflowBuild -eq "1") {
+  & (Join-Path $root "scripts\verify-rimeflow-identity.ps1") -OutputDirectory $outputRoot -Makensis $makensis -RequireArm64
+}
 
 $buildInfo = Get-WeaselBuildInfo -Root $root -UseReleaseBuild:$ReleaseBuild
-$makensis = Resolve-Makensis
 $signingEnabled = -not [string]::IsNullOrWhiteSpace($ExpectedThumbprint)
 
 $temporaryReportDir = $null
@@ -189,7 +193,6 @@ if ($signingEnabled) {
 
 Push-Location -LiteralPath $root
 try {
-  $rimeflowBuild = if ($env:RIMEFLOW_BUILD -eq "1") { "1" } else { "0" }
   $makensisArgs = @(
     "/DWEASEL_VERSION=$($buildInfo.version)",
     "/DWEASEL_BUILD=$($buildInfo.build)",
@@ -220,6 +223,10 @@ try {
 $installer = Join-Path $outputRoot "archives\weasel-$($buildInfo.product_version)-installer.exe"
 if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
   throw "Expected installer was not created: $installer"
+}
+if ($rimeflowBuild -eq "1" -and
+    (Get-Item -LiteralPath $installer).VersionInfo.ProductName -ne "RimeFlow") {
+  throw "The packaged installer does not declare the isolated RimeFlow product identity."
 }
 
 if ($signingEnabled) {

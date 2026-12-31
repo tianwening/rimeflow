@@ -107,6 +107,9 @@ try {
     Verify-Sha256 -FilePath $installerPath -ChecksumPath $checksumPath
   }
   Verify-InstallerSignature -FilePath $installerPath -Thumbprint $ExpectedThumbprint
+  if ((Get-Item -LiteralPath $installerPath).VersionInfo.ProductName -ne "RimeFlow") {
+    throw "This package uses the legacy Weasel identity. An isolated RimeFlow package is required."
+  }
 
   if ($DryRun) {
     Write-Host "Dry run complete: $installerPath"
@@ -136,7 +139,7 @@ try {
   if ($proc.ExitCode -ne 0) {
     throw "Installer exited with code $($proc.ExitCode)."
   }
-  Write-Host "Installation completed. User data under %APPDATA%\Rime was not modified by this script."
+  Write-Host "RimeFlow installation completed."
 } finally {
   if ($null -ne $tempDir) {
     foreach ($fileName in @($installerPath, $checksumPath)) {
