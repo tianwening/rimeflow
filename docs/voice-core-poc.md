@@ -28,6 +28,10 @@ Windows 和 Android 仍未实机验证。本文只记录已实测范围。
   麦克风权限请求、16 kHz 单声道音频适配、常驻 helper 帧协议连接、流式 partial
   和松手后的离线整句精修。标点由当前 X-ASR 自带；独立标点模型与 AI 润色仍是
   后续阶段，未塞进 ASR 核心。客户端不播放任何提示音。
+- macOS 包管理器使用有界并发分片下载（最多 6 路）、瞬时 HTTP 失败重试、跨失败/
+  取消保留已完成分片以支持续传、安装前磁盘空间预检、运行时 `--self-check`、
+  更新失败保留旧版本、成功后清理旧运行时与模型分片缓存。模型清单校验同时检查
+  分片数量与大小一致性。
 
 ## 验证记录
 
@@ -70,10 +74,12 @@ CARGO_TARGET_DIR=../target cargo run --locked -- \
 - `make debug RIMEFLOW_BUILD=1 RIMEFLOW_ALLOW_UNSIGNED=1 ...` 构建成功（仅生成
   Debug 应用，未打包或安装到系统输入法目录）。
 - `scripts/verify-voice-core.sh` 验证 BLAKE2b-512 标准向量、prehashed/legacy
-  minisign、篡改拒绝、快捷键冲突、文本清理、20 秒离线分段和真实
-  `model-manifest.json` 验签，全部通过。
+  minisign、篡改拒绝、快捷键冲突、文本清理与中英技术术语规范化的跨语言一致性、
+  20 秒离线分段、模型分片数量校验和真实 `model-manifest.json` 验签，全部通过。
 - `scripts/verify-voice-packages.sh` 生成临时签名与多分片压缩包，验证有界并发
-  下载、分片顺序拼接、原子安装、清单篡改拒绝、卸载和清理，全部通过。
+  下载、HTTP 503 重试、失败后分片续传、取消、磁盘不足拒绝、分片顺序拼接、
+  原子安装、运行时自检拒绝与回滚、运行时/模型更新失败保留旧版本、恶意归档路径
+  拒绝、过期运行时清理、清单篡改拒绝、卸载和清理，全部通过。
 - `scripts/verify-voice-pipeline.sh` 只读 TTS WAV，不打开麦克风或音频输出，经
   Swift pipeline → `voice-helper` → X-ASR 流式 partial → 离线精修，最终得到
   `今天我们来测试一下离线语音输入，看看识别结果是否准确。`
@@ -88,4 +94,4 @@ CARGO_TARGET_DIR=../target cargo run --locked -- \
 - 真实麦克风采集、权限弹窗、设备切换、音频格式转换硬件路径和 VAD。
 - 将 Debug 应用安装为系统输入法后的快捷键、焦点/密码框、HUD 视觉与上屏实测。
 - C ABI/JNI、Windows/Android 接入、Intel Mac、正式签名打包/公证和发布。
-- 性能、内存、耗电和网络波动下的下载恢复基准。
+- 性能、内存、耗电，以及真实慢网络/跨进程重启下的下载恢复基准。
