@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "rimeflow-voice-poc"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Development-only WAV probe for the shared offline voice core"
+
+[dependencies]
+anyhow = "1"
+hound = "3.5"
+voice-offline = { git = "https://github.com/tianwening/voice-core", tag = "v0.1.0" }
