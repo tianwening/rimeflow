@@ -1,17 +1,21 @@
 # 离线语音核心迁移与 WAV 探针验证
 
-状态：2027-01-01 已完成核心迁移和开发探针验证；**尚未实现输入法界面、录音、资源下载、快捷键或生产 helper**。本文只记录已实测范围。
+状态：2027-01-01 已完成核心迁移、共享 helper/protocol 抽取和开发探针验证；
+**尚未实现输入法界面、录音、资源下载或快捷键**。本文只记录已实测范围。
 
 ## 已实现
 
 - SayMint 的离线推理核心已迁移到公开仓库
   [voice-core](https://github.com/tianwening/voice-core) 的
-  `crates/voice-offline`，包名 `voice-offline`，版本 `v0.1.0`。
+  `crates/voice-offline`，帧协议和常驻 helper 状态机也迁入
+  `crates/voice-protocol` / `crates/voice-runtime`，当前 `v0.2.0`。
 - `voice-offline` 保持纯推理边界：只接收显式模型/资源路径和 PCM，不做网络、
   下载、验签、设置、UI、进程协议或麦克风采集。
-- RimeFlow 新增开发探针 `packages/voice-poc`，通过固定 git tag 使用
-  `voice-offline v0.1.0`。它是独立工作区，不进入 `packages/` 主 Cargo 工作区，
-  也不会被输入法客户端打包。
+- RimeFlow 开发探针 `packages/voice-poc` 通过固定 git tag 使用
+  `voice-protocol v0.2.0`，显式拉起 `voice-helper` 进程，经帧协议完成预热、
+  流式、final 和取消。它是独立工作区，不进入 `packages/` 主 Cargo 工作区，
+  也不会被输入法客户端打包；探测进程本身不链接 `voice-offline` 或
+  `sherpa-onnx`。
 - 探针只读取 WAV 并向识别核心送入 16 kHz 单声道 PCM，不打开麦克风、音频输出
   或声学监听链路。
 
@@ -25,11 +29,14 @@
 
 ```sh
 CARGO_TARGET_DIR=../target cargo run --locked -- \
-  <input.wav> <x-asr-model-dir>
+  <voice-helper> <input.wav> <x-asr-model-dir>
 
 CARGO_TARGET_DIR=../target cargo run --locked -- \
-  <input.wav> <x-asr-model-dir> --cancel
+  <voice-helper> <input.wav> <x-asr-model-dir> --cancel
 ```
+
+`voice-helper` 可由 `voice-core` 的 `cargo build --release -p voice-runtime`
+生成。
 
 ### 完整识别
 
@@ -46,9 +53,10 @@ CARGO_TARGET_DIR=../target cargo run --locked -- \
 - 送入约 3.25 秒后调用 `asr_online_close`。
 - 关闭后的会话拒绝继续 `asr_online_feed`，探针输出
   `cancelled after_ms=3250 session=1 closed_input_rejected=true`。
+- 探针退出后 helper 关闭；完整验证没有打开麦克风、音频输出或监听设备。
 
 ## 未验证 / 不在本次范围
 
 - 输入法界面、快捷键、真实麦克风、辅助功能/输入法权限和上屏。
-- 运行时 helper 进程、C ABI/JNI、模型下载、签名更新、安装回滚。
+- C ABI/JNI、模型下载、签名更新、安装回滚和运行时签名公证。
 - Windows、Android、Intel Mac 和性能/内存/耗电基准。

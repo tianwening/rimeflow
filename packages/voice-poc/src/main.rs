@@ -2,7 +2,8 @@ use anyhow::{bail, Context, Result};
 use hound::WavReader;
 use std::env;
 use std::path::{Path, PathBuf};
-use voice_offline::VoiceCore;
+use voice_protocol::client::{reset_helper, with_helper};
+use voice_protocol::{f32s_to_le_bytes, Request, Response};
 
 const SAMPLE_RATE: i32 = 16_000;
 
@@ -13,6 +14,7 @@ enum Mode {
 }
 
 struct Args {
+    helper: PathBuf,
     wav: PathBuf,
     model_dir: PathBuf,
     mode: Mode,
@@ -42,7 +44,7 @@ impl Args {
                 }
                 "-h" | "--help" => {
                     println!(
-                        "usage: rimeflow-voice-poc <input.wav> <model-dir> \
+                        "usage: rimeflow-voice-poc <helper> <input.wav> <model-dir> \
                          [--cancel] [--chunk-ms <ms>] [--hotwords <text>]"
                     );
                     std::process::exit(0);
@@ -51,15 +53,25 @@ impl Args {
                 value => positional.push(PathBuf::from(value)),
             }
         }
-        if positional.len() != 2 {
-            bail!("expected <input.wav> and <model-dir>");
+        if positional.len() != 3 {
+            bail!("expected <helper>, <input.wav>, and <model-dir>");
         }
         if chunk_ms == 0 {
             bail!("--chunk-ms must be greater than zero");
         }
+        let helper = positional.remove(0);
+        let wav = positional.remove(0);
+        let model_dir = positional.remove(0);
+        if !helper.is_file() {
+            bail!("helper is not a file: {}", helper.display());
+        }
+        if !model_dir.is_dir() {
+            bail!("model directory does not exist: {}", model_dir.display());
+        }
         Ok(Self {
-            wav: positional.remove(0),
-            model_dir: positional.remove(0),
+            helper,
+            wav,
+            model_dir,
             mode,
             chunk_ms,
             hotwords,
@@ -96,6 +108,18 @@ fn load_wav(path: &Path) -> Result<Vec<f32>> {
     Ok(samples)
 }
 
+fn send_ok(
+    helper: &mut voice_protocol::client::HelperProcess,
+    request: Request,
+    payload: &[u8],
+) -> Result<()> {
+    match helper.send(request, payload)? {
+        Response::Ok => Ok(()),
+        Response::Error { message, .. } => bail!("{message}"),
+        other => bail!("unexpected response: {other:?}"),
+    }
+}
+
 fn run(args: &Args) -> Result<()> {
     let samples = load_wav(&args.wav)?;
     let duration_ms = samples.len() as f32 * 1000.0 / SAMPLE_RATE as f32;
@@ -105,39 +129,71 @@ fn run(args: &Args) -> Result<()> {
         samples.len()
     );
 
-    let mut core = VoiceCore::with_itn_dir(None);
-    core.asr_prewarm(&args.model_dir)
-        .with_context(|| format!("failed to prewarm {}", args.model_dir.display()))?;
-    let session_id = core
-        .asr_online_open(&args.model_dir, &args.hotwords)
-        .context("failed to open streaming session")?;
+    let model_dir = args.model_dir.to_string_lossy().into_owned();
     let chunk_len = ((SAMPLE_RATE as u64 * args.chunk_ms as u64) / 1000).max(1) as usize;
     let cancel_after = samples.len() / 2;
-    let mut fed = 0usize;
-    let mut last_partial = String::new();
-    let mut partial_updates = 0usize;
 
-    for chunk in samples.chunks(chunk_len) {
-        if args.mode == Mode::Cancel && fed >= cancel_after {
-            core.asr_online_close(session_id)
-                .context("failed to cancel streaming session")?;
-            let rejected = core
-                .asr_online_feed(session_id, SAMPLE_RATE, &[0.0; 160], true)
-                .is_err();
-            if !rejected {
-                bail!("closed session still accepted audio");
+    with_helper(&args.helper, |helper| {
+        send_ok(
+            helper,
+            Request::AsrPrewarm {
+                model_dir: model_dir.clone(),
+            },
+            &[],
+        )?;
+        let session_id = match helper.send(
+            Request::AsrOnlineOpen {
+                model_dir: model_dir.clone(),
+                hotwords: args.hotwords.clone(),
+            },
+            &[],
+        )? {
+            Response::Session { session_id } => session_id,
+            Response::Error { message, .. } => bail!("open failed: {message}"),
+            other => bail!("unexpected open response: {other:?}"),
+        };
+
+        let mut fed = 0usize;
+        let mut last_partial = String::new();
+        let mut partial_updates = 0usize;
+        for chunk in samples.chunks(chunk_len) {
+            if args.mode == Mode::Cancel && fed >= cancel_after {
+                send_ok(helper, Request::AsrOnlineClose { session_id }, &[])?;
+                let payload = f32s_to_le_bytes(&[0.0; 160]);
+                let rejected = matches!(
+                    helper.send(
+                        Request::AsrOnlineFeed {
+                            session_id,
+                            sample_rate: SAMPLE_RATE,
+                            return_text: true,
+                        },
+                        &payload,
+                    )?,
+                    Response::Error { .. }
+                );
+                if !rejected {
+                    bail!("closed session still accepted audio");
+                }
+                println!(
+                    "cancelled after_ms={} session={session_id} closed_input_rejected={rejected}",
+                    fed as f32 * 1000.0 / SAMPLE_RATE as f32
+                );
+                return Ok(());
             }
-            println!(
-                "cancelled after_ms={} session={session_id} closed_input_rejected={rejected}",
-                fed as f32 * 1000.0 / SAMPLE_RATE as f32
-            );
-            return Ok(());
-        }
-        let partial = core
-            .asr_online_feed(session_id, SAMPLE_RATE, chunk, true)
-            .context("failed to feed streaming session")?;
-        fed += chunk.len();
-        if let Some(text) = partial {
+            let payload = f32s_to_le_bytes(chunk);
+            let text = match helper.send(
+                Request::AsrOnlineFeed {
+                    session_id,
+                    sample_rate: SAMPLE_RATE,
+                    return_text: true,
+                },
+                &payload,
+            )? {
+                Response::Text { text } => text,
+                Response::Error { message, .. } => bail!("feed failed: {message}"),
+                other => bail!("unexpected feed response: {other:?}"),
+            };
+            fed += chunk.len();
             if text != last_partial {
                 println!(
                     "partial[{}ms] {text}",
@@ -147,24 +203,44 @@ fn run(args: &Args) -> Result<()> {
                 partial_updates += 1;
             }
         }
-    }
 
-    let stream_final = core
-        .asr_online_finish(session_id, SAMPLE_RATE, 0)
-        .context("failed to finish streaming session")?;
-    println!("stream_final {stream_final}");
+        let stream_final = match helper.send(
+            Request::AsrOnlineFinish {
+                session_id,
+                sample_rate: SAMPLE_RATE,
+                silence_samples: 0,
+            },
+            &[],
+        )? {
+            Response::Text { text } => text,
+            Response::Error { message, .. } => bail!("finish failed: {message}"),
+            other => bail!("unexpected finish response: {other:?}"),
+        };
+        println!("stream_final {stream_final}");
 
-    let mut refined = vec![0.0f32; (SAMPLE_RATE as usize) / 5];
-    refined.extend_from_slice(&samples);
-    refined.resize(refined.len() + SAMPLE_RATE as usize * 4 / 5, 0.0);
-    let final_text = core
-        .asr_offline_decode(&args.model_dir, &args.hotwords, SAMPLE_RATE, &refined)
-        .context("failed to decode offline final")?;
-    println!("final {final_text}");
-    println!(
-        "done mode={:?} partial_updates={partial_updates}",
-        args.mode
-    );
+        let mut refined = vec![0.0f32; (SAMPLE_RATE as usize) / 5];
+        refined.extend_from_slice(&samples);
+        refined.resize(refined.len() + SAMPLE_RATE as usize * 4 / 5, 0.0);
+        let final_text = match helper.send(
+            Request::AsrOfflineDecode {
+                model_dir: model_dir.clone(),
+                hotwords: args.hotwords.clone(),
+                sample_rate: SAMPLE_RATE,
+            },
+            &f32s_to_le_bytes(&refined),
+        )? {
+            Response::Text { text } => text,
+            Response::Error { message, .. } => bail!("offline decode failed: {message}"),
+            other => bail!("unexpected offline decode response: {other:?}"),
+        };
+        println!("final {final_text}");
+        println!(
+            "done mode={:?} partial_updates={partial_updates}",
+            args.mode
+        );
+        Ok(())
+    })?;
+    reset_helper();
     Ok(())
 }
 
