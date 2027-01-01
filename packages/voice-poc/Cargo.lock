@@ -115,8 +115,8 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "voice-protocol"
-version = "0.2.0"
-source = "git+https://github.com/tianwening/voice-core?tag=v0.2.0#8e581279820c179050b54e4ba31438eafc679648"
+version = "0.3.0"
+source = "git+https://github.com/tianwening/voice-core?tag=v0.3.0#574a036b276e4a3be3d734e1cfb451582e954535"
 dependencies = [
  "anyhow",
  "serde",

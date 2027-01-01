@@ -71,6 +71,12 @@ jobs:
       - name: Verify macOS input method coexistence
         run: bash scripts/verify-coexistence.sh
 
+      - name: Verify voice core contracts
+        run: bash scripts/verify-voice-core.sh
+
+      - name: Verify voice package manager
+        run: bash scripts/verify-voice-packages.sh
+
       - name: Prepare pinned rime-ice resource
         if: inputs.rimeflow_build
         working-directory: .

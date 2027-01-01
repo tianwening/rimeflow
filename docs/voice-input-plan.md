@@ -1,11 +1,11 @@
 # 语音输入方案：在线优先与可选离线包
 
-状态：2026-12-29 设计参考。2027-01-01 已完成共享离线核心、帧协议与
-`voice-helper` 抽取，并用 RimeFlow 开发探针经进程协议验证 X-ASR 的 WAV
-流式 partial、离线 final 和取消闭环；
-见[离线语音核心迁移与 WAV 探针验证](voice-core-poc.md)。输入法界面、录音、
-资源下载、快捷键和用户开关仍未实现，语音输入仍属于 Phase 5，不进入 Phase 0/1
-的同步核心和协议。
+状态：设计参考。2027-01-02 已完成共享离线核心、帧协议、helper 与共享产物
+`voice-core v0.3.0`；RimeFlow macOS 已实现默认关闭的离线语音设置、按需下载、
+快捷键、HUD 和 helper 管线，并通过静默 WAV 与真实 HTTPS 包安装验证，见
+[离线语音核心迁移与 macOS 接入验证](voice-core-poc.md)。真实麦克风和系统输入法
+实机交互、Windows/Android、在线 provider 与独立标点/AI 润色仍未实现或未验证，
+语音输入整体仍属于 Phase 5，不进入 Phase 0/1 的同步核心和协议。
 
 ## 1. 结论
 

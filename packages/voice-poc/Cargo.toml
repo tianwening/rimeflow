@@ -11,4 +11,4 @@ description = "Development-only WAV probe for the shared offline voice core"
 [dependencies]
 anyhow = "1"
 hound = "3.5"
-voice-protocol = { git = "https://github.com/tianwening/voice-core", tag = "v0.2.0" }
+voice-protocol = { git = "https://github.com/tianwening/voice-core", tag = "v0.3.0" }

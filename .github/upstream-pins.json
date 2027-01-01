@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "recorded_on": "2026-12-31",
+  "recorded_on": "2027-01-02",
   "clients": [
     {
       "id": "windows",
@@ -25,7 +25,7 @@
       "upstream_url": "https://github.com/rime/squirrel.git",
       "ref": "1.1.2",
       "base_commit": "876adebaf2f612951dcdca8a591de65401222b9a",
-      "commit": "0459eca27d87b9a612a33684e76a011036731a09",
+      "commit": "808a97cc58be05529ca6d2a75c11ec4a933e354b",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
