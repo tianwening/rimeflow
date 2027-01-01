@@ -52,6 +52,9 @@ test("meta endpoint advertises Phase 1 capabilities", async () => {
       pairing: true,
       clipboard_sync: true,
       rime_dictionary_sync: false,
+      direct_signal: true,
+      direct_endpoint: true,
+      group_roster: true,
     });
   } finally {
     db.close();

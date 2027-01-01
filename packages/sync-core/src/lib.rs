@@ -1,5 +1,7 @@
 mod client;
 mod crypto;
+mod direct;
+mod direct_node;
 mod ffi;
 #[cfg(target_os = "android")]
 mod jni_bridge;
@@ -20,6 +22,14 @@ pub use crypto::{
     verify_confirm, verify_member_cert, CryptoError, CryptoProvider, IdentityKeys, InviteBundle,
     PeerPublic, SealParams, SealedPayload, VerifiedConfirm, CIPHER_SUITE,
 };
+pub use direct::{
+    decode_frame, encode_frame, issue_group_roster, read_frame, write_frame, DirectError,
+    DirectFrame, DirectSession, GroupRoster, GroupRosterPayload, RosterApply, RosterStore,
+    CAP_DIRECT_V1, CAP_GROUP_ROSTER_V1, DIRECT_ALPN, DIRECT_CAPABILITIES, DIRECT_PROTOCOL_VERSION,
+    MAX_DIRECT_CAPABILITIES, MAX_DIRECT_FRAME_BYTES, MAX_DIRECT_ROSTER_BYTES,
+    MAX_DIRECT_ROSTER_MEMBERS,
+};
+pub use direct_node::{DirectRuntime, DEFAULT_DIRECT_DISCOVERY_PORT, DEFAULT_DIRECT_TCP_PORT};
 pub use rimeflow_protocol as protocol;
 pub use state::{Core, CoreConfig, CoreError, DeviceIdentity, SyncPhase, SyncSnapshot};
 

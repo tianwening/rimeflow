@@ -123,6 +123,22 @@ impl IdentityKeys {
     }
 }
 
+pub fn validate_identity(identity: &IdentityKeys) -> Result<(), CryptoError> {
+    if identity.device_id.is_empty() || identity.device_id.len() > 128 {
+        return Err(CryptoError::InvalidInput);
+    }
+    if derive_device_id(&identity.ed25519_public_key)? != identity.device_id {
+        return Err(CryptoError::InvalidKey);
+    }
+    let _ = identity.signing_key()?;
+    let _ = identity.x25519_secret()?;
+    Ok(())
+}
+
+pub fn generate_group_id() -> String {
+    format!("grp_{}", hex(&random_bytes::<16>()))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerPublic {
     pub device_id: String,
@@ -488,6 +504,30 @@ pub fn accept_invite(
     let signature = signing.sign(join.transcript().as_bytes());
     join.signature = b64(&signature.to_bytes());
     serde_json::to_string(&join).map_err(|_| CryptoError::InvalidInput)
+}
+
+pub fn inspect_join_payload(join_payload_json: &str) -> Result<PairingJoinPayload, CryptoError> {
+    let join: PairingJoinPayload =
+        serde_json::from_str(join_payload_json).map_err(|_| CryptoError::InvalidPayload)?;
+    if join.version != PROTOCOL_VERSION {
+        return Err(CryptoError::UnsupportedProtocolVersion);
+    }
+    if join.invite_id.is_empty()
+        || join.joiner_device_id.is_empty()
+        || join.joiner_device_id.len() > 128
+    {
+        return Err(CryptoError::InvalidInvite);
+    }
+    if derive_device_id(&join.joiner_ed25519_public_key)? != join.joiner_device_id {
+        return Err(CryptoError::InvalidKey);
+    }
+    let joiner_key = decode_ed_key(&join.joiner_ed25519_public_key)?;
+    let _ = decode_fixed::<32>(&join.joiner_x25519_public_key)?;
+    let signature = decode_signature(&join.signature)?;
+    joiner_key
+        .verify(join.transcript().as_bytes(), &signature)
+        .map_err(|_| CryptoError::InvalidSignature)?;
+    Ok(join)
 }
 
 pub fn confirm_invite(

@@ -370,3 +370,92 @@ Rust 模块、服务端骨架、仓库完整性和依赖安全检查通过，mac
 `67cd9c9`（按应用输入规则）与 `e59b729`（持久化发件箱与同步对话框），`clients/macos` 为
 `803c25b`，`clients/android` 为 `036c26b`；主仓库 `.github/upstream-pins.json` 与 gitlink
 由 `node scripts/verify-pins.mjs` 校验。
+
+## 2027-01-01 同步默认关闭与自托管交付验证
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| Rust 公共模块 | `cargo fmt --all -- --check`、`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings` | 通过：protocol 1 项、sync-core 37 项；`server_e2e` 仍需外部运行服务端，已忽略 |
+| 服务端回归 | `pnpm --dir server typecheck`、`pnpm --dir server test`、`pnpm --dir server build` | 通过：15 项测试 |
+| macOS 通用核心 | `PATH="$HOME/.cargo/bin:$PATH" ./scripts/build-macos-sync-core.sh` | 通过：静态库/动态库均为 `x86_64 arm64` |
+| macOS Swift FFI | `RIMEFLOW_SKIP_BUILD=1 ./scripts/verify-macos-ffi.sh` | 通过：arm64 静态/动态探针运行，x86_64 链接与 `@rpath` 检查通过 |
+| macOS arm64 Debug | `xcodebuild ... -configuration Debug -scheme Squirrel build`（`RIMEFLOW_BUILD=1`、`RIMEFLOW_REQUIRE_SYNC_CORE=1`） | 通过：Swift 同步/设置改动编译并嵌入新核心；未打包、未安装、未做实机同步验证 |
+| Android 单元测试 | `JAVA_HOME=/opt/homebrew/opt/openjdk@17/... ./gradlew :app:testDebugUnitTest --tests 'com.osfans.trime.rimeflow.RimeFlowStoreTest'` | 通过：包含默认同步关闭断言；`compileDebugKotlin` 通过 |
+| Android 格式 | `./gradlew spotlessCheck` | 通过 |
+| Windows 同步服务/设置静态检查 | `x86_64-w64-mingw32-g++ -std=c++17 -fsyntax-only -Wall -Wextra -Werror`（stub `stdafx.h`）编译 `RimeFlowSyncService.cpp`、`RimeFlowSettingsClipboard.cpp`、`RimeFlowSettingsWindow.cpp` | 通过（仅静态语法检查） |
+| 部署脚本静态检查 | `bash -n scripts/deploy-server.sh`、非法域名/参数组合、`--dry-run` 两种模式、Ruby YAML 解析 `compose.yaml`/`deploy/compose.yaml` | 通过；当前机器没有 Docker，未执行 `docker compose config`、容器启动、Caddy 签发证书或 HTTPS/WSS 实际连接 |
+| Windows 托盘/主程序、MSVC、Android APK、真实 VPS/NAS | — | 历史状态（当轮未验证）；后续轮次已在 Windows 11 上完成 MSVC 构建与直连真机验证，见下方 2027-01-01 条目；Android APK、真实 VPS/NAS 仍未验证 |
+
+本轮修改的客户端同步开关只做了上述编译/单元/静态验证；没有跨设备实机同步，也不能把
+核心默认关闭测试等同于三端 UI 真机验收。
+
+## 2027-01-01 直连核心 L1 与服务端能力协商验证
+
+| 检查 | 命令 / 范围 | 结果 |
+| --- | --- | --- |
+| TLS PoC（临时目录 `/private/tmp/rimeflow-tls-poc`） | Ed25519 身份密钥生成自签证书 + `rustls` 双向钉扎，TLS 1.3 only，错误公钥/错误客户端证书拒绝 | 通过，输出 `poc ok: mutual TLS 1.3 Ed25519 pinning and wrong-key rejection` |
+| 依赖与 MSRV | `rustls = =0.23.49`（`ring` provider）、`rustls-webpki = =0.103.17`、`rcgen = =0.13.2`；因 workspace `rust-version = 1.80`，锁文件固定 `time = 0.3.41` | 已固定 |
+| Rust 工作区 | `cargo fmt --manifest-path packages/Cargo.toml --all -- --check`、`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings` | 通过：protocol 2 项、sync-core 45 项，`server_e2e` 1 项因需外部运行服务端而 ignored |
+| 共享直连核心单测 | `packages/sync-core/src/direct.rs` 与 `client.rs` 新增用例 | 通过：名单签发/校验/篡改/分叉冲突/旧版本/撤销/缺名单 fail closed、帧往返与 300 KiB 超限拒绝、mTLS 钉扎下 `Envelope`+`Receipt` 双向传输、错误固定公钥/缺失名单失败、经中继 `group_roster` 传播与冲突、剪贴板同步关闭时名单仍更新而剪贴板不应用 |
+| 跨目标检查/构建 | `cargo check --locked --target aarch64-apple-darwin`、`x86_64-apple-darwin`、`x86_64-pc-windows-gnu`；`cargo ndk -t arm64-v8a check`、`-t x86_64 check`（NDK 28.2.13676358） | 通过；Windows 仅验证 MinGW GNU 目标，**MSVC 未验证** |
+| macOS 通用库与 Swift FFI | `PATH="$HOME/.cargo/bin:$PATH" ./scripts/build-macos-sync-core.sh`、`RIMEFLOW_SKIP_BUILD=1 ./scripts/verify-macos-ffi.sh` | 通过：静态库与动态库均为 `x86_64 arm64`；arm64 静态/动态探针运行通过，arm64+x86_64 链接通过；存在 `ring` 对象按 macOS 27.3 构建、链接目标 13.0 的 linker warning 及 x86_64 缺少 Swift 兼容包警告，未阻止校验 |
+| 服务端能力协商 | `pnpm --dir server typecheck`、`pnpm --dir server test`、`pnpm --dir server build` | 通过：16 项测试，含 `hello` 能力解析/校验、`hello_ok` 的 `server_capabilities`/`peer_capabilities` 与 `group_roster` 转发；`/api/v1/meta` 增加 `direct_signal`、`direct_endpoint`、`group_roster` 声明 |
+| 空白检查 | 主仓库与三个客户端 `git diff --check` | 通过 |
+
+尚未验证 / 未实现：
+
+- 客户端局域网直连端到端链路（mDNS/NSD 发现、平台监听 socket、二维码配对、路由与状态 UI）
+  尚未实现；`direct.rs` 未导出 C ABI/JNI，三端客户端均未调用直连会话。
+- D1/D2 公网监听、端点票据、端口映射与 D3 UDP 打洞未实现；没有抓包级直连验证。
+- Windows MSVC、Windows 真机运行态、Android 真机/其余 ABI、x86_64 Mac 运行态未验证。
+- 真实 Docker/Compose、VPS/NAS 部署与证书签发未在本机执行。
+
+## 2027-01-01 局域网直连实现与 Mac↔Windows 真机验证
+
+本节记录在上一节 L1 之后新增的实现与实际验证；仍不把 C ABI 探针结果等同于安装版客户端
+UI 端到端验收。
+
+| 检查 | 命令 / 范围 | 结果 |
+| --- | --- | --- |
+| Rust 单测 | `cargo test --manifest-path packages/Cargo.toml -p rimeflow-sync-core` | 通过：50 项通过，1 项需外部服务端被 ignored；新增子网广播推导、同时双向拨号仅保留单会话、离线直连入队及重连补发/回执清理测试 |
+| Rust 静态检查 | `cargo fmt --manifest-path packages/Cargo.toml --all`、`cargo clippy --manifest-path packages/Cargo.toml -p rimeflow-sync-core --all-targets -- -D warnings` | 通过 |
+| macOS 通用核心 | `PATH="$HOME/.cargo/bin:$PATH" ./scripts/build-macos-sync-core.sh` | 通过：`x86_64 arm64` 通用 `.a`/`.dylib` |
+| Windows MSVC 核心 | Windows 11 上 `cargo build --manifest-path packages\Cargo.toml --locked --release -p rimeflow-sync-core --target x86_64-pc-windows-msvc`（vcvars64） | 通过；`rimeflow_sync_core.dll` 复制到 `clients\windows\output\` |
+| Windows MSVC 客户端 | `msbuild WeaselServer\WeaselServer.vcxproj /p:Configuration=Release /p:Platform=x64 ...` | 通过：`WeaselServer.exe` 链接成功（修复了 `<windows.h>` 的 `min/max` 污染、include 路径与命名空间声明问题） |
+| Mac↔Windows 自动发现直连 | Mac `192.168.1.158`、Windows `192.168.1.44` 同一 `/24`；两端用 C ABI 探针分别启动直连运行时（TCP 49871、UDP 49872），不填对方地址 | 通过：约 2.6 秒自动发现并建立唯一连接；双向剪贴板文本与 `receipt` 均成功，`fallback_request_count=0`、`error_count=0`、`events_seen=3`（`peer_connected`+`clipboard`+`receipt`） |
+| 直连离线入队与重连补发 | Mac 先 `direct_dispatch_clipboard`（无连接，`pending_outbox_count=1`、`delivered=[]`），随后 Windows 启动并自动发现连接，接收方收到该消息并回 `receipt` | 通过：Windows 收到离线入队文本并回复；Mac `receipt` 后 `pending_removed=1`、`pending_outbox_count=0`，`active_connections=1` |
+| 双向同时手动拨号去重 | 两端关闭发现（`discovery_port=-1`）并同时向对方 `:49871` 拨号 | 通过：双方均 `connected=true`、双向剪贴板与 `receipt` 成功、`events_seen=3`，没有重复 `peer_connected`/`peer_disconnected` |
+| Windows 防火墙 | 测试前仅 `Private` 配置临时添加 `RimeFlow LAN Direct (Test)` 入站规则放行 TCP 49871 / UDP 49872 | 仅用于真机验证的临时配置；未修改 Domain/Public 配置，未写入安装器或仓库脚本；正式安装器是否自动管理该规则仍待确认 |
+
+未验证 / 限制（当轮）：
+
+- 上述跨机验证使用 C ABI 探针与临时设备状态（`/private/tmp/rf-cross.*` 下的临时目录），
+  不是用户真实配对数据；没有启动中继服务，未做抓包。
+- 未打包或安装新版 macOS/Windows 客户端，未在完整 UI 上验证设备状态文案、手动地址、
+  二维码配对与重启后的行为（无服务器配对随后在下一节实现并验证 C ABI 闭环）。
+
+## 2027-01-01 无服务器配对、桌面接线与安装器规则验证
+
+| 检查 | 命令 / 范围 | 结果 |
+| --- | --- | --- |
+| Rust 单测 | `cargo test --manifest-path packages/Cargo.toml -p rimeflow-sync-core` | 通过：51 项通过，1 项需外部服务端被 ignored；新增 `serverless_lan_pairing_and_direct_sync_without_server` 覆盖本地建组、三步签名校验、二次 confirm 拒绝、无 server/token 下直连收发与 `requests=[]` |
+| Rust 格式与静态检查 | `cargo fmt --manifest-path packages/Cargo.toml --all -- --check`、`cargo clippy --manifest-path packages/Cargo.toml -p rimeflow-sync-core --all-targets -- -D warnings` | 通过 |
+| macOS 通用核心 | `PATH="$HOME/.cargo/bin:$PATH" ./scripts/build-macos-sync-core.sh` | 通过：`librimeflow_sync_core.a` / `.dylib` 均为 `x86_64 arm64`，导出 6 个 `rimeflow_client_*lan_*` / `init_local_owner` 符号 |
+| macOS Debug 构建 | `RIMEFLOW_BUILD=1 RIMEFLOW_ALLOW_UNSIGNED=1 RIMEFLOW_REQUIRE_SYNC_CORE=1 ARCHS=arm64 make -C clients/macos debug` | 通过：Swift 管理器/配对窗口/加入窗口编译成功；应用包 `Info.plist` 含 `NSLocalNetworkUsageDescription`，`InfoPlist.strings` 由 `InfoPlist.xcstrings` 生成 en / zh-Hans / zh-Hant 本地化；未打包、未安装 |
+| Windows 核心与客户端 | Windows 11 上 `rf_build_core.bat`（MSVC x64 Release）与 `rf_build_weasel_x64.bat`（`msbuild WeaselServer.vcxproj /p:Configuration=Release /p:Platform=x64`） | 通过：`rimeflow_sync_core.dll` 与 `WeaselServer.exe` 生成成功（0 warning / 0 error）；`qrcodegen` 以 `stdafx.h` 预编译头编译并通过 `min/max` 宏处理 |
+| Windows 安装器脚本 | `makensis /PPO install.nsi` 与 `makensis /DRIMEFLOW_BUILD=1 /PPO install.nsi` | 通过（仅预处理）；`RIMEFLOW_BUILD=1` 输出包含安装时添加、卸载时删除的 2 条 `netsh advfirewall firewall` 规则，均为 `profile=private`、`program="$INSTDIR\RimeFlowServer.exe"`、TCP 49871 / UDP 49872；未生成安装包、未实际执行规则 |
+| Mac↔Windows 无服务器配对 + 直连（真机 C ABI 探针） | 临时目录 `/private/tmp/rf-lan2.W7bE7R/` 与 `%TEMP%\rf_lan_win2.json`；全新状态：Mac `lan-create` → Windows `lan-accept` → Mac `lan-inspect`/`lan-confirm` → Windows `lan-finish` → 两端 `enable --sync-clipboard 1 --auto-write 1` → 同时 `direct-session`，不填对方地址、无中继服务 | 通过：invite `796 B`、join `1544 B`、confirm `2764 B`（peers=2，group 一致）；自动发现建立连接（探针并发运行约 1.3 秒完成）；Mac 与 Windows 均 `sent.delivered_peer=true`、`fallback_request_count=0`、对方收到文本、`receipt_seen=true`、`error_count=0` |
+
+未验证 / 限制：
+
+- 以上真机验证使用 C ABI 探针而非点击式桌面 UI：没有验证系统剪贴板实际写入、托盘/设置
+  文案、窗口布局、Windows 系统本地网络提示与重启后的 UI 行为；临时状态文件不是用户真实
+  数据，且未做抓包。
+- Windows 安装器规则仅做 `makensis /PPO` 预处理校验；未构建正式安装包、未安装验证实际
+  防火墙规则，也未在安装/升级/卸载路径上执行 `netsh`。真机验证沿用了此前仅 `Private`
+  配置的临时测试规则 `RimeFlow LAN Direct (Test)`。
+- 无服务器模式只覆盖“两设备本地组 + 直连同 Wi-Fi”；多设备 confirm 链接（带完整
+  `GroupRoster`）超过二维码 ECC-L 容量时客户端按设计降级为“复制完整链接”，但未在真实
+  3+ 设备 UI 上验证；无服务器撤销 UI 未开放。
+- mDNS/DNS-SD、手动 `host:port` 兜底 UI、`仅局域网`开关、Android JNI 直连与客户端、
+  完整点击式 UI 端到端验收仍**未实现/未验证**。

@@ -284,11 +284,3 @@ export function validateThemeDraft(title, light, dark) {
 export function pageCount(total, perPage = SKINS_PER_PAGE) {
   return Math.max(1, Math.ceil(Math.max(0, total) / perPage));
 }
-
-export function contrastTextFor(hex) {
-  const value = normalizeHex(hex, "#ffffff").slice(1);
-  const red = Number.parseInt(value.slice(0, 2), 16);
-  const green = Number.parseInt(value.slice(2, 4), 16);
-  const blue = Number.parseInt(value.slice(4, 6), 16);
-  return red * 0.3 + green * 0.59 + blue * 0.11 > 151 ? "#151721" : "#ffffff";
-}

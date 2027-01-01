@@ -12,6 +12,9 @@ pub enum MessageKind {
     DictionaryRevision,
     Ack,
     Keepalive,
+    DirectSignal,
+    DirectEndpoint,
+    GroupRoster,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +50,9 @@ impl MessageKind {
             Self::DictionaryRevision => "dictionary_revision",
             Self::Ack => "ack",
             Self::Keepalive => "keepalive",
+            Self::DirectSignal => "direct_signal",
+            Self::DirectEndpoint => "direct_endpoint",
+            Self::GroupRoster => "group_roster",
         }
     }
 
@@ -59,6 +65,9 @@ impl MessageKind {
             "dictionary_revision" => Some(Self::DictionaryRevision),
             "ack" => Some(Self::Ack),
             "keepalive" => Some(Self::Keepalive),
+            "direct_signal" => Some(Self::DirectSignal),
+            "direct_endpoint" => Some(Self::DirectEndpoint),
+            "group_roster" => Some(Self::GroupRoster),
             _ => None,
         }
     }
@@ -115,6 +124,16 @@ impl Platform {
             "ios" => Some(Self::Ios),
             "other" => Some(Self::Other),
             _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Macos => "macos",
+            Self::Android => "android",
+            Self::Ios => "ios",
+            Self::Other => "other",
         }
     }
 }

@@ -15,6 +15,9 @@ export const ALLOWED_MESSAGE_KINDS = new Set([
   "dictionary_revision",
   "ack",
   "keepalive",
+  "direct_signal",
+  "direct_endpoint",
+  "group_roster",
 ]);
 
 const ID_PATTERN = /^[A-Za-z0-9_:-]{8,128}$/;

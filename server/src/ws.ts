@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 
 import { findActiveDeviceByToken, findDeviceById, type AppEnv } from "./auth.js";
+import { parseClientCapabilities, SERVER_CAPABILITIES } from "./capabilities.js";
 import { getCursor, latestGroupSequence, type AppDatabase } from "./db.js";
 import type { Connection, SyncHub } from "./hub.js";
 import { PROTOCOL_VERSION } from "./protocol-version.js";
@@ -59,6 +60,7 @@ export function registerSyncWebSocket(
         deviceId: null,
         groupId: null,
         authenticated: false,
+        capabilities: [],
       };
       let helloTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -93,9 +95,15 @@ export function registerSyncWebSocket(
           reject(ws, "unauthorized_device", 1008, 401);
           return;
         }
+        const parsedCapabilities = parseClientCapabilities(frame.capabilities);
+        if (!parsedCapabilities.ok) {
+          reject(ws, "invalid_capabilities", 1008, 400);
+          return;
+        }
         connection.deviceId = device.device_id;
         connection.groupId = device.group_id;
         connection.authenticated = true;
+        connection.capabilities = parsedCapabilities.capabilities;
         clearHelloTimer();
         hub.register(connection);
 
@@ -110,6 +118,8 @@ export function registerSyncWebSocket(
           latest_sequence: latestGroupSequence(db, device.group_id),
           group_epoch: group?.epoch ?? 1,
           cursor: getCursor(db, device.device_id),
+          server_capabilities: [...SERVER_CAPABILITIES],
+          peer_capabilities: hub.peerCapabilities(device.group_id, device.device_id),
         });
       }
 

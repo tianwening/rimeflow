@@ -360,3 +360,98 @@ test("websocket suppresses duplicate broadcasts and paginates offline pending me
     db.close();
   }
 });
+
+test("websocket negotiates optional capabilities and accepts direct message kinds", async () => {
+  const db = openDatabase(":memory:");
+  const hub = new SyncHub(db);
+  const app = createApp(db, hub);
+  const injectWebSocket = registerSyncWebSocket(app, db, hub);
+  const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+  injectWebSocket(server);
+  await new Promise<void>((resolve) => {
+    if (server.listening) {
+      resolve();
+    } else {
+      server.once("listening", () => resolve());
+    }
+  });
+  const port = (server.address() as AddressInfo).port;
+  const url = `ws://127.0.0.1:${port}/ws`;
+
+  const alice = await registerDevice(app, "dev_cap_alice_01");
+  const bob = await pairDevice(app, alice, "dev_cap_bob_0001");
+  const aliceInfo = { deviceId: alice.deviceId, groupId: alice.groupId };
+  const sockets: TestSocket[] = [];
+
+  try {
+    const aliceSocket = await TestSocket.connect(url);
+    sockets.push(aliceSocket);
+    aliceSocket.send({
+      type: "hello",
+      protocol_version: 1,
+      token: alice.token,
+      capabilities: ["group_roster.v1", "direct.signal.v1", "group_roster.v1"],
+    });
+    const aliceHello = await aliceSocket.next();
+    assert.equal(aliceHello.type, "hello_ok");
+    assert.deepEqual(aliceHello.server_capabilities, [
+      "direct.signal.v1",
+      "direct.endpoint.v1",
+      "group_roster.v1",
+    ]);
+    assert.deepEqual(aliceHello.peer_capabilities, {});
+
+    const bobSocket = await TestSocket.connect(url);
+    sockets.push(bobSocket);
+    bobSocket.send({
+      type: "hello",
+      protocol_version: 1,
+      token: bob.token,
+      capabilities: ["direct.signal.v1", "legacy.v1"],
+    });
+    const bobHello = await bobSocket.next();
+    assert.equal(bobHello.type, "hello_ok");
+    assert.deepEqual(bobHello.peer_capabilities[alice.deviceId], [
+      "direct.signal.v1",
+      "group_roster.v1",
+    ]);
+
+    const rosterEnvelope = envelope(aliceInfo, {
+      kind: "group_roster",
+      recipient_device_id: bob.deviceId,
+    });
+    aliceSocket.send({ type: "send", envelope: rosterEnvelope });
+    const sent = await aliceSocket.next();
+    assert.equal(sent.type, "sent");
+    assert.equal(sent.message_id, rosterEnvelope.message_id);
+    const delivered = await bobSocket.next();
+    assert.equal(delivered.type, "message");
+    assert.equal(delivered.envelope.kind, "group_roster");
+
+    const invalid = await TestSocket.connect(url);
+    sockets.push(invalid);
+    invalid.send({
+      type: "hello",
+      protocol_version: 1,
+      token: alice.token,
+      capabilities: "group_roster.v1",
+    });
+    assert.deepEqual(await invalid.next(), {
+      type: "error",
+      code: "invalid_capabilities",
+      status: 400,
+    });
+    assert.equal((await invalid.closed).code, 1008);
+  } finally {
+    for (const socket of sockets) {
+      try {
+        socket.close();
+      } catch {
+        // already closed
+      }
+    }
+    hub.closeAll();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.close();
+  }
+});

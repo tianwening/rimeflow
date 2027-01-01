@@ -114,12 +114,21 @@ flowchart LR
 - 剪贴板记录排序/过滤和 Rime 快照同步调度。
 - 稳定错误码、取消和超时；不依赖任何平台 UI 框架。
 
-### 4.2 当前 Phase 0 骨架
+### 4.2 当前实现
 
-- `packages/protocol`：`Envelope`、`MessageKind`、`ClipboardMetadata`、`RimeSyncMetadata` 等类型。
-- `packages/sync-core`：`CoreConfig`、`Core`、`SyncSnapshot`、`CryptoProvider` 抽象。
-- `packages/sync-core/src/ffi.rs`：最小 C ABI 版本查询与调用方缓冲区测试。
-- 当前 `SyncPhase` 恒为 `Stopped`，`CryptoProvider` 无实现，不包含网络或业务同步。
+- `packages/protocol`：版本化 `Envelope`、消息类型、剪贴板载荷和成员证书等共享数据结构。
+- `packages/sync-core`：Ed25519/X25519 设备身份、`MemberCertificate`、配对邀请/加入/确认、
+  端到端加密信封、去重、回环抑制、游标/ACK、持久化出站队列、重连状态机和 C ABI/JNI。
+- `SyncClient` 默认 `sync_clipboard = false`、`auto_write = false`；关闭同步时拒绝启动同步
+  连接、不发送队列、不接收并应用远端剪贴板，关闭动作会清理尚未发送的剪贴板队列。
+- 传输仍由各平台适配层执行 HTTP/WebSocket 请求；共享核心不直接阻塞平台输入线程。局域网
+  直连已在共享核心实现（`direct.rs`：Ed25519 钉扎 TLS 1.3、`GroupRoster`、帧与
+  `receipt`；`direct_node.rs`：TCP 49871 监听、UDP 49872 同子网广播发现、连接去重、
+  出站持久化与重连补发），C ABI `rimeflow_client_direct_*` 已导出并由 macOS/Windows
+  客户端接入；无服务器三步链接/二维码配对与桌面配对窗口已接入；JNI 直连、mDNS 与
+  手动地址兜底 UI 尚未实现，见
+  [lan-direct-sync.md](lan-direct-sync.md)。
+- 词库同步尚未实现；`rimeflow-sync-core` 当前聚焦剪贴板与设备组协议。
 
 ### 4.3 FFI 设计
 
@@ -137,12 +146,16 @@ flowchart LR
 
 ## 6. 服务端
 
-服务端由 HTTP API、WebSocket 路由和 SQLite 组成：
+服务端由 TypeScript/Hono HTTP API、WebSocket 路由和 SQLite 组成，已实现协议 v1 的设备
+注册、配对邀请与确认、成员证书、设备撤销、加密信封、离线队列、ACK 游标、限流、清理和
+实时转发。接口和数据结构见 [sync-protocol.md](sync-protocol.md)。
 
-- Phase 0 只监听 `/healthz`、`/readyz`、`/api/v1/meta`，`/ws` 明确返回未实现错误。
-- SQLite 采用 `better-sqlite3`，Phase 0 只有 `schema_migrations` 与 `server_metadata`。
-- 所有业务表须在协议和威胁模型确定后通过版本化迁移加入，优先保存密文与最少元数据。
-- 运行容器使用非 root 用户、只读根文件系统、独立数据卷和最小权限。
+- SQLite 采用 `better-sqlite3`，迁移向前执行；业务数据只保存密文、设备/组元数据和令牌
+  哈希，不保存剪贴板明文。
+- 运行容器使用非 root 用户、只读根文件系统、独立数据卷、无 Linux capability 和
+  `no-new-privileges`。
+- 自托管部署提供 Compose、Caddy TLS 和一键脚本，不提供官方公共中继；部署说明见
+  [deployment.md](deployment.md)。
 
 ## 7. 同步拓扑、云端与数据边界
 
@@ -165,18 +178,28 @@ RimeFlow 是输入法，不是云端键盘记录器。必须明确区分：
 
 | 形态 | 适用场景 | 说明 |
 | --- | --- | --- |
-| 纯本地模式 | 单机、离线或只需要本地历史 | 不启动同步，不需要任何服务器；输入法完整可用 |
-| 用户自托管 VPS / 云服务器 | 跨网络、多设备 7x24 在线 | Phase 1 的一等方案；Docker Compose + Caddy/Nginx TLS |
-| NAS / 家庭服务器 / 旧电脑 | 不想租 VPS、设备在家庭或私有网络 | 同一容器部署；无公网 IP 时可通过私有组网或隧道暴露 HTTPS/WSS |
-| 纯局域网直连（Phase 5） | 同一局域网设备间离线同步 | mDNS 发现 + 直连 WSS；不依赖公网，跨网段不可用 |
-| 可选官方托管或第三方兼容实例（未来） | 不想自行运维的用户 | 同一套自托管代码的可选实例；不强制账号，不是协议前提 |
-| 其他同步后端（Phase 5） | 异步备份或词库快照 | 如 WebDAV；不适合实时剪贴板，通过传输抽象按需接入 |
+| 纯本地模式（默认） | 单机、离线或只需要本地历史 | 同步关闭，不需要任何服务器；输入法完整可用 |
+| 用户自托管 VPS / 云服务器 | 跨网络、多设备 7x24 在线 | 当前跨网络方案；Docker Compose + Caddy/Nginx TLS |
+| NAS / 家庭服务器 / 旧电脑 | 不想租 VPS、设备在家庭或私有网络 | 同一容器部署；无公网 IP 时可用 `--local-only` 配 Tailscale/命名隧道 |
+| 局域网直连（核心、桌面配对与直连已实现，完整 UI 验收待完成） | 同一 Wi-Fi 下设备直连 | 已实现无服务器三步链接/二维码配对、UDP 49872 子网广播发现、TCP 49871 直连加密信封与回执、macOS 本地网络说明、Windows 安装脚本 Private 防火墙规则；mDNS/手动地址 UI/Android 未实现；见 [lan-direct-sync.md](lan-direct-sync.md) |
+| 官方托管中继 | - | **项目不提供** |
+| 其他同步后端（未来） | 异步备份或词库快照 | 如 WebDAV；不适合实时剪贴板，通过传输抽象按需接入 |
 
 结论：**跨互联网实时同步至少需要一台双方可达的中继/邮箱节点**，但不一定由 RimeFlow 官方
 提供，也不一定必须是公网 VPS。个人自用最直接的方案是低配置 VPS 或家里常开设备；仅局域网
 场景可以没有云端；完全离线使用则完全不需要服务器。
 
-客户端核心应只依赖一个可配置的 `SyncTransport` 接口（WebSocket 中继为 Phase 1 实现），
+Phase 5 另评估可选的[跨公网直连（无中继 P2P）](p2p-direct-sync.md)：仅在至少一侧公网可达
+或双方可打洞时可用，不具备通用可达性，也不改变上述结论；直连不可用时仍回退中继或明确
+提示无法送达。
+
+目标中的混合策略是“局域网可直连时优先直连；离开局域网后，仅在用户配置了自有中继且未
+选择仅局域网时回退中继”。共享核心与 macOS/Windows 桌面接线已实现直连优先与回退请求，
+并完成 Mac↔Windows 无服务器配对与直连真机验证；桌面端已显示局域网直连/自建中继/等待
+同一 Wi-Fi 状态，“仅局域网”开关、手动地址兜底与 Android JNI 尚未完成，界面仍保持
+“启用剪贴板同步”默认关闭约束。
+
+客户端核心应只依赖一个可配置的 `SyncTransport` 接口（WebSocket 中继为已实现路径），
 避免把服务端地址、部署方式或官方实例写死到协议和业务逻辑中。
 
 ## 8. 公共模块版本化与客户端依赖

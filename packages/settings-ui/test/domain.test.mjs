@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import {
   baselineFromSnapshot,
   clampNumber,
-  contrastTextFor,
   customSchemeFromTheme,
   draftFromSnapshot,
   isDraftDirty,
@@ -126,10 +125,8 @@ test("customSchemeFromTheme and schemePayload return normalized editable data", 
   });
 });
 
-test("pagination and contrast helper have stable behavior", () => {
+test("pagination has stable behavior", () => {
   assert.equal(pageCount(0), 1);
   assert.equal(pageCount(6), 1);
   assert.equal(pageCount(7), 2);
-  assert.equal(contrastTextFor("#ffffff"), "#151721");
-  assert.equal(contrastTextFor("#000000"), "#ffffff");
 });

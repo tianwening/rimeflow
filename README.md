@@ -46,8 +46,9 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   `RimeFlowSyncUI` 并接入 Squirrel 菜单「RimeFlow 同步」与启动/部署生命周期：使用
   Keychain 持久化 `ClientState`，`URLSession`/`URLSessionWebSocketTask` 负责 HTTP、重连、
   pending 拉取与 ACK，`NSPasteboard.changeCount` 低频轮询和加解密均在独立工作队列执行，
-  不进入 IMK 输入线程；子菜单提供添加设备（二维码/配对链接与公钥核对）、设备列表与撤销、
-  剪贴板历史、自动写入开关（默认关闭）和状态/重连入口。已使用 Xcode 27.3 通过
+  不进入 IMK 输入线程；子菜单按配对状态展示：未配对时只提供添加设备（二维码/配对链接与公钥核对）、
+  通过配对链接加入和同步设置入口，配对后才展示设备列表与撤销、剪贴板历史、自动写入开关（默认关闭）、
+  重连与重置。已使用 Xcode 27.3 通过
   `RIMEFLOW_BUILD=1` 的 `arm64`、`x86_64` 分架构 Release 构建、`make archive` 固定签名
   打包（`RimeFlow Stable Signing`，非 ad-hoc）并通过 `verify-macos-app.sh`、逐 Mach-O
   单架构检查、内嵌 `librimeflow_sync_core.dylib` 和 `--help` 启动冒烟；打包在签名前裁剪
@@ -63,8 +64,8 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   英文」处理。规则只保存在本机，不参与同步；Android 不提供此功能。macOS 已提供输入菜单
   入口和原生设置面板，Windows 已接入 WeaselDeployer 设置对话框与
   `/apprules`、托盘入口和 `HKCU\Software\Rime\RimeFlow\AppInputRules`。macOS 已完成
-  `RIMEFLOW_BUILD=0/1` Debug 构建、规则优先级测试和真实设置窗口渲染检查；Windows 当前
-  主机离线，尚未完成 MSVC 编译与实机验证。
+  `RIMEFLOW_BUILD=0/1` Debug 构建、规则优先级测试和真实设置窗口渲染检查；Windows x64
+  Release 已通过 MSVC 编译 `WeaselServer.exe`，安装包与实机输入规则 UI 验证仍待完成。
 - macOS 已内置 5 组浅色/深色成对皮肤：宣纸/墨夜、海盐/深海、青岚/松夜、霞光/暮紫、
   原生蓝/暗夜蓝。输入法菜单提供「外观与皮肤」子菜单，可快速切换跟随系统/浅色/深色、
   皮肤和横竖排；「管理皮肤…」窗口支持预览、复制、编辑、删除用户主题并调整 3–9 个候选
@@ -84,8 +85,12 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   立即重连；新增配对、加入、设备与历史对话框，`WeaselDeployer` 新增 `/apprules`；
   x64/Win32 `rimeflow_sync_core.dll` 由
   `scripts/build-windows-sync-core.ps1` 构建并随 RimeFlow 安装包分发，签名脚本纳入该 DLL。
-  同步服务、对话框和 `AppRulesDialog` 已通过 MinGW 交叉编译器的 `-fsyntax-only` 静态检查
-  与工程 XML 校验；Windows 主机当前离线，**尚未经过 MSVC 编译、安装包构建与实机联测**。
+  已在 Windows 11 主机上通过 MSVC 编译 `rimeflow_sync_core.dll` 与 `WeaselServer.exe`
+  （x64 Release），并完成 Mac↔Windows 局域网直连 C ABI 真机验证（自动发现、双向剪贴板、
+  回执、离线重连补发、双连接去重，以及无服务器三步链接/二维码配对 + 双向直连）；
+  Windows 安装脚本已加入仅 `Private` 配置的 TCP 49871 / UDP 49872 入站规则并在卸载时
+  精确清理，`makensis /PPO` 预处理校验通过；**尚未**构建正式安装包、安装新版客户端做
+  完整 UI 端到端联测或验证安装后的实际防火墙状态。
 - `scripts/pair-desktop.py` 可为桌面端配对生成二维码/配对链接（依赖 `qrcode` 等，见
   `scripts/pair-desktop-requirements.txt`）。
 - 已建立 Docker Compose、初始化/校验脚本和 GitHub Actions 工作流。
@@ -100,8 +105,17 @@ librime、输入方案、用户词库和扩展机制的同时，为目标平台�
   `publish-release.yml` 重新校验分架构包、SHA-256 与 EdDSA Appcast，再提升为正式
   `latest` Release。仓库当前尚未发布正式稳定 Release，因此已安装客户端在发布前检查更新
   仍会得到更新源不可用。
-- 同步采用本地优先、自托管盲中继设计：跨互联网实时同步可使用用户自己的 VPS、NAS 或家庭
-  服务器，不强制官方中心云，不上传原始按键或未授权输入内容。
+- 同步采用**本地优先、默认关闭**设计：安装后不开启同步，配对后也要手动打开剪贴板同步，
+  自动写入默认关闭。混合模式是同一 Wi-Fi 优先设备直连，离开局域网后在配置了自有中继时
+  回退。共享直连核心（TLS 1.3 钉扎、`GroupRoster`、帧与 `receipt`）、后台监听/同子网
+  UDP 广播发现、C ABI `rimeflow_client_direct_*` 与 macOS/Windows 桌面接线已实现，并完成
+  Mac↔Windows 核心真机验证；无服务器三步链接/二维码配对、桌面配对窗口与状态文案、
+  macOS 本地网络权限说明、Windows 安装脚本 Private 防火墙规则已接入。mDNS/DNS-SD、
+  手动地址兜底 UI、Android JNI 直连与安装版客户端完整 UI 端到端验证尚未完成，详见
+  [设计文档](docs/lan-direct-sync.md)。
+- 跨互联网同步使用用户自己的 VPS、NAS 或家庭服务器，项目**不提供官方公共中继**，也不上传
+  原始按键或未授权输入内容。仓库提供 `scripts/deploy-server.sh` 部署自托管服务端，以及
+  `.agents/skills/rimeflow-server/SKILL.md` 供 AI 助手按步骤部署和验证。
 - Phase 1/2 的配对、加密、WebSocket 同步、剪贴板历史、防回环与撤销主链路已在核心、服务端
   与 Android 自动化测试中覆盖；macOS/Android 同步核心和持久化发件箱已完成隔离联调，
   Windows 已完成同步服务、持久化发件箱与配对/设备/历史对话框接线并通过 MinGW 静态检查；
@@ -173,15 +187,20 @@ pnpm --dir server build
 pnpm --dir server dev
 ```
 
-Docker Compose 部署占位：
+自托管服务端一键部署（Docker + Caddy 自动 HTTPS）：
 
 ```sh
-docker compose config
-docker compose up --build
+./scripts/deploy-server.sh --domain sync.example.com --dry-run
+./scripts/deploy-server.sh --domain sync.example.com
+
+# NAS/无公网 IP：仅在本机启动，再配 Tailscale 或命名隧道
+./scripts/deploy-server.sh --local-only --port 8787
 ```
 
 服务端提供 `/healthz`、`/readyz`、`/api/v1/meta`、设备注册/列表/撤销、配对邀请与确认、
 消息提交/拉取/ACK、同步状态以及 `/ws` WebSocket（详见 [同步协议](docs/sync-protocol.md)）。
+完整部署、备份、隧道与故障排查见[服务端部署](docs/deployment.md)，普通用户使用步骤见
+[同步教程](docs/sync-guide.md)。
 
 ### 文档
 
@@ -194,12 +213,16 @@ docker compose up --build
 - [同步协议](docs/sync-protocol.md)
 - [安全设计](docs/security-design.md)
 - [剪贴板同步](docs/clipboard-sync.md)
+- [同步使用教程（网站教程页）](docs/sync-guide.md)
+- [局域网直连与混合同步设计](docs/lan-direct-sync.md)
+- [跨公网直连（无中继 P2P）设计](docs/p2p-direct-sync.md)
 - [词库与词频同步](docs/rime-dictionary-sync.md)
 - [构建指南](docs/build-guide.md)
 - [开发验证与打包规范](docs/development-workflow.md)
 - [签名与发布](docs/signing-and-release.md)
 - [安装与卸载](docs/install-uninstall.md)
-- [服务端部署](docs/deployment.md)
+- [服务端自托管部署](docs/deployment.md)
+- [AI 部署 Skill](.agents/skills/rimeflow-server/SKILL.md)
 - [测试](docs/testing.md)
 - [Phase 0 技术验证报告](docs/phase-0-report.md)
 - [许可证](docs/licensing.md)
@@ -322,8 +345,15 @@ foundation validation is complete).
   Secrets, and passed signed CI (`52324039182`); that CI-signed installer was also verified
   on Windows 11 for install, TSF input, uninstall, and official restore. Android release
   signing remains pending.
-- Sync is designed local-first with a self-hosted blind relay (VPS, NAS, or home server);
-  an official central cloud and raw keystroke upload are not required.
+- Sync is **off by default**, including after pairing; enabling clipboard sync and auto-write
+  are separate explicit actions. The target hybrid model prefers direct connections on the
+  same Wi-Fi and falls back to a user-hosted relay when away from the LAN. Only the
+  self-hosted relay path is implemented today; LAN direct sync is
+  [designed but not yet implemented](docs/lan-direct-sync.md).
+- Cross-network sync uses the user's own VPS, NAS, or home server. RimeFlow does not operate
+  an official public relay. `scripts/deploy-server.sh` and
+  `.agents/skills/rimeflow-server/SKILL.md` provide repeatable self-hosting and AI-assisted
+  deployment; raw keystroke upload is never required.
 - Pairing, encryption, WebSocket sync, clipboard history, loop suppression, and revocation
   are implemented in the core, server, and Android client with automated test coverage; the
   macOS and Android persistent-outbox integrations have isolated validation, and Windows now

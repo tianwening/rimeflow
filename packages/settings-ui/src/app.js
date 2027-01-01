@@ -16,55 +16,31 @@ import {
 } from "./domain.js";
 import { createBridge } from "./bridge.js";
 
-const SAMPLE_WORDS = ["时间", "事件", "实践", "世界", "试件", "世间", "视界", "视线", "失眠"];
+const SAMPLE_CANDIDATES = [
+  { word: "时间", comment: "shi'jian" },
+  { word: "事件", comment: "shi'jian" },
+  { word: "实践" },
+  { word: "世界" },
+  { word: "试件" },
+  { word: "世间" },
+  { word: "视界" },
+  { word: "视线" },
+  { word: "失眠" },
+];
+const LIVE_PREVIEW_LIMIT = 4;
 const SCHEME_MODE_LABELS = { light: "浅色", dark: "深色" };
-const TRIAL_EXAMPLES = {
-  shijian: ["时间", "事件", "实践", "世界", "试件", "世间", "视界", "视线", "失眠"],
-  shi: [..."是时事实试市十师诗"],
-  jian: [..."见间建件简健剑检兼"],
-  nihao: ["你好", "拟好", "你", "尼", "呢", "泥"],
-  ni: [..."你呢尼泥拟逆妮腻"],
-  hao: [..."好号浩毫豪耗郝昊"],
-  zhongguo: ["中国", "中过", "中", "种", "重"],
-  zhong: [..."中种重众终钟忠"],
-  guo: [..."国过果锅郭裹"],
-  shijie: ["世界", "视界", "时节", "十届", "师姐", "使节", "石阶"],
-  tianqi: ["天气", "天启", "天琪", "天齐", "天奇"],
-  pinyin: ["拼音", "拼印", "拼", "品"],
-  shurufa: ["输入法", "输入", "书", "输"],
-  shuru: ["输入", "书入", "输", "树"],
-  xingyun: ["行云", "幸运", "星云", "行运"],
-  xingyunjian: ["行云笺", "行云间", "行云", "星云"],
-  yun: [..."云运韵晕允匀蕴"],
-  shan: [..."山闪善删衫扇杉"],
-  shui: [..."水谁睡税"],
-  wo: [..."我握窝卧沃"],
-  women: ["我们", "我", "握"],
-  wanan: ["晚安", "万安", "晚", "万"],
-  zaoshanghao: ["早上好", "早上", "早"],
-  xiexie: ["谢谢", "写写", "歇歇", "些许"],
-  ceshi: ["测试", "侧视", "测", "策"],
-  rime: ["Rime", "日", "入"],
-  beijing: ["北京", "背景", "背静", "北", "被"],
-  jintian: ["今天", "金田", "近天"],
-  mingtian: ["明天", "鸣天", "明"],
-  pingguo: ["苹果", "评过", "平", "苹"],
-  henhao: ["很好", "很耗", "很"],
-  ai: [..."爱哎唉艾挨矮"],
-  woaini: ["我爱你", "我爱", "我"],
-};
 
 let appBridge = null;
 let appSnapshot = null;
 let baselineDraft = null;
 let draftState = null;
-let themeDirty = false;
+let appliedThemeDirty = false;
 let selectedPage = 0;
 let isBusy = false;
-let statusText = "正在读取外观设置…";
-let statusKind = "info";
 let themeDraftState = null;
-let trialState = { entries: [], active: 0, raw: "", key: "", start: 0 };
+let subscribed = false;
+let loading = false;
+let resizeQueued = false;
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const byId = (id) => document.getElementById(id);
@@ -83,13 +59,7 @@ function cloneValue(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function isValidHex(value) {
-  return /^#[0-9a-f]{6}$/i.test(String(value ?? ""));
-}
-
 function setStatus(text, kind = "info") {
-  statusText = text;
-  statusKind = kind;
   const label = byId("statusLabel");
   if (!label) {
     return;
@@ -141,7 +111,7 @@ function hasDraftChanges() {
   return Boolean(
     draftState
       && baselineDraft
-      && (themeDirty || isDraftDirty(draftState, baselineDraft, false)),
+      && (appliedThemeDirty || isDraftDirty(draftState, baselineDraft)),
   );
 }
 
@@ -197,7 +167,7 @@ function sceneSvg(dark, prefix) {
     const lastPoint = points[points.length - 1];
     return `<path opacity="${[0.14, 0.19, 0.23, 0.27, 0.34][layer]}" fill="url(#${prefix}Mist)" d="${path}L736 ${lastPoint[1]}V282Z"/>`;
   }).join("");
-  return `<svg class="scene" aria-hidden="true" viewBox="0 0 736 280" preserveAspectRatio="none">
+  return `<svg class="scene" aria-hidden="true" viewBox="0 0 736 280" preserveAspectRatio="xMidYMid slice">
     <defs>
       <linearGradient id="${prefix}Mist" x1="0" y1="0" x2="0" y2="1">
         <stop stop-color="${ink}"/>
@@ -212,46 +182,45 @@ function sceneSvg(dark, prefix) {
   </svg>`;
 }
 
-function stageMarkup(kind, trialMode) {
+function stageMarkup(mode = "live") {
+  const expanded = mode === "expanded";
   const dark = isDarkPreview();
   const vertical = draftState.layout === "vertical";
   const themeRecord = selectedTheme();
   const title = themeRecord?.title ?? "未命名皮肤";
-  const classes = ["stage", dark ? "dark" : "", vertical ? "vertical" : "", trialMode ? "trialStage" : ""]
+  const classes = ["stage", expanded ? "expanded" : "", dark ? "dark" : "", vertical ? "vertical" : ""]
     .filter(Boolean)
     .join(" ");
   const identity = `<div class="previewIdentity">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
       <path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>
     </svg>
-    ${trialMode ? "试打预览" : "实时预览"}
+    ${expanded ? "效果预览" : "实时预览"}
     <b>· ${escapeHtml(title)}</b>
   </div>`;
-  const action = trialMode
-    ? '<button class="stageLink" id="trialCloseButton" type="button">关闭</button>'
-    : `<button class="stageLink" id="previewOpenButton" type="button">
-        试打预览
+  const action = expanded
+    ? '<button class="stageLink" id="closePreviewButton" type="button">关闭</button>'
+    : `<button class="stageLink" id="openPreviewButton" type="button" aria-haspopup="dialog">
+        放大预览
         <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M9 2h5v5M14 2L9 7M7 14H2V9M2 14L7 9"/>
         </svg>
       </button>`;
-  const input = trialMode
-    ? `<input class="trialInput" id="trialInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" aria-label="试打拼音" placeholder="试试输入 nihao 或 shijie" value="shijian"/>`
-    : `<div class="stageInput" id="stageInput" role="button" tabindex="0" aria-label="打开试打预览">
-        <span>我们约个</span><i class="caret"></i><span class="tail">去山里走走吧。</span>
-      </div>`;
-  const hint = trialMode ? '<div class="trialHint" id="trialHint"></div>' : "";
-  return `<div class="${classes}" data-stage-kind="${kind}">
-    ${sceneSvg(dark, kind)}
-    <div class="stageTop">${identity}${action}</div>
-    ${input}
+  const prefix = expanded ? "expandedPreview" : "preview";
+  const sample = `
+    <div class="stageInput">
+      <span>我们约个</span><i class="caret"></i><span class="tail">去山里走走吧。</span>
+    </div>
     <div class="sample">
       <div class="panel">
-        <div class="panelPreedit" id="${kind}Preedit">${trialMode ? "" : "shi jian"}</div>
-        <div class="candidateList" id="${kind}Candidates"></div>
+        <div class="panelPreedit">shi jian</div>
+        <div class="candidateList" id="${prefix}Candidates"></div>
       </div>
-    </div>
-    ${hint}
+    </div>`;
+  return `<div class="${classes}">
+    ${sceneSvg(dark, prefix)}
+    <div class="stageTop">${identity}${action}</div>
+    ${expanded ? `<div class="expandedPreviewContent" tabindex="0" role="region" aria-label="完整候选预览">${sample}</div>` : sample}
   </div>`;
 }
 
@@ -284,27 +253,24 @@ function renderPreview() {
   const mount = byId("previewMount");
   const scheme = selectedScheme();
   const point = clampNumber(draftState.style.fontPoint, 12, 28, 16);
-  mount.innerHTML = stageMarkup("preview", false);
+  mount.innerHTML = stageMarkup();
   const stage = mount.querySelector(".stage");
   applyStagePalette(stage, scheme, point, selectedFontOption().previewFamily);
   fitLiveCandidates();
 }
 
-function fillLiveCandidates(visibleCount, totalCount) {
-  const list = byId("previewCandidates");
-  if (!list) {
-    return;
-  }
+function fillCandidateList(list, visibleCount, totalCount) {
   list.replaceChildren();
   for (let index = 0; index < visibleCount; index += 1) {
+    const candidate = SAMPLE_CANDIDATES[index];
     const entry = document.createElement("span");
-    entry.className = "entry";
+    entry.className = index === 0 ? "entry is-selected" : "entry";
     const label = document.createElement("small");
     label.textContent = String(index + 1);
-    entry.append(label, document.createTextNode(SAMPLE_WORDS[index]));
-    if (index === 0 || index === 1) {
+    entry.append(label, document.createTextNode(candidate.word));
+    if (candidate.comment) {
       const note = document.createElement("em");
-      note.textContent = index === 0 ? "shi'jian" : "shi";
+      note.textContent = candidate.comment;
       entry.append(note);
     }
     list.append(entry);
@@ -317,35 +283,102 @@ function fillLiveCandidates(visibleCount, totalCount) {
   }
 }
 
-function previewCandidatesFit() {
-  const mount = byId("previewMount");
-  const stage = mount?.querySelector(".stage");
+function candidatesFit(stage, list) {
   const sample = stage?.querySelector(".sample");
-  const list = stage?.querySelector(".candidateList");
+  const panel = list?.parentElement;
   const lastEntry = list?.lastElementChild;
-  if (!sample || !list || !lastEntry) {
+  if (!sample || !panel || !lastEntry) {
     return true;
   }
   const sampleRect = sample.getBoundingClientRect();
-  const listRect = list.getBoundingClientRect();
+  const panelRect = panel.getBoundingClientRect();
+  const panelStyle = getComputedStyle(panel);
   const lastRect = lastEntry.getBoundingClientRect();
-  if (stage.classList.contains("vertical")) {
-    return listRect.bottom <= sampleRect.bottom + 0.5
-      && Math.max(listRect.right, lastRect.right) <= sampleRect.right + 0.5;
-  }
-  return lastRect.right <= sampleRect.right + 0.5
-    && Math.max(listRect.bottom, lastRect.bottom) <= sampleRect.bottom + 0.5;
+  return panelRect.bottom <= sampleRect.bottom + 0.5
+    && lastRect.right + parseFloat(panelStyle.paddingRight) <= panelRect.right + 0.5;
 }
 
 function fitLiveCandidates() {
+  const stage = byId("previewMount")?.querySelector(".stage");
+  const list = byId("previewCandidates");
+  if (!stage || !list) {
+    return;
+  }
   const total = clampNumber(draftState.pageSize, 3, 9, 7);
-  let visible = total;
-  while (visible >= 2) {
-    fillLiveCandidates(visible, total);
-    if (previewCandidatesFit() || visible === 2) {
+  for (let visible = Math.min(total, LIVE_PREVIEW_LIMIT); visible >= 1; visible -= 1) {
+    fillCandidateList(list, visible, total);
+    if (candidatesFit(stage, list)) {
       break;
     }
-    visible -= 1;
+  }
+}
+
+function renderExpandedPreview() {
+  const dialog = byId("previewDialog");
+  if (!dialog) {
+    return;
+  }
+  const wasOpen = dialog.open;
+  dialog.innerHTML = `<div class="previewDialogWrap">${stageMarkup("expanded")}</div>`;
+  if (!wasOpen) {
+    dialog.showModal();
+  }
+  const stage = dialog.querySelector(".stage");
+  applyStagePalette(
+    stage,
+    selectedScheme(),
+    clampNumber(draftState.style.fontPoint, 12, 28, 16),
+    selectedFontOption().previewFamily,
+  );
+  const total = clampNumber(draftState.pageSize, 3, 9, 7);
+  fillCandidateList(byId("expandedPreviewCandidates"), total, total);
+  if (!wasOpen) {
+    byId("closePreviewButton")?.focus();
+  }
+}
+
+function closePreviewDialog() {
+  const dialog = byId("previewDialog");
+  if (dialog?.open) {
+    dialog.close();
+  }
+}
+
+function skinMarkup(themeRecord) {
+  const selected = themeRecord.id === draftState.selectedThemeId;
+  const applied = themeRecord.id === appSnapshot.appliedThemeId;
+  return `<button
+    class="skin${applied ? " applied" : ""}"
+    type="button"
+    data-theme-id="${escapeHtml(themeRecord.id)}"
+    aria-pressed="${selected}"
+    title="${escapeHtml(themeRecord.detail || themeRecord.title)}"
+  >
+    <span class="swatch">
+      <i style="background:${themeRecord.light.accent}"></i>
+      <i style="background:${themeRecord.dark.accent}"></i>
+    </span>
+    <span class="skinName">${escapeHtml(themeRecord.title)}</span>
+    <span class="skinCheck" aria-hidden="true">✓</span>
+    ${applied ? '<span class="sr-only">已应用</span>' : ""}
+  </button>`;
+}
+
+function updateSkinStates() {
+  for (const button of byId("skinGrid").querySelectorAll("button[data-theme-id]")) {
+    const selected = button.dataset.themeId === draftState.selectedThemeId;
+    const applied = button.dataset.themeId === appSnapshot.appliedThemeId;
+    button.setAttribute("aria-pressed", String(selected));
+    button.classList.toggle("applied", applied);
+    const hint = button.querySelector(".sr-only");
+    if (applied && !hint) {
+      const marker = document.createElement("span");
+      marker.className = "sr-only";
+      marker.textContent = "已应用";
+      button.append(marker);
+    } else if (!applied && hint) {
+      hint.remove();
+    }
   }
 }
 
@@ -356,28 +389,16 @@ function renderSkins() {
   const start = selectedPage * SKINS_PER_PAGE;
   const visible = themes.slice(start, start + SKINS_PER_PAGE);
   const grid = byId("skinGrid");
+  const focusedId = grid.contains(document.activeElement)
+    ? document.activeElement.dataset.themeId
+    : null;
   if (visible.length === 0) {
     grid.innerHTML = '<div class="skinHint">暂无可用的皮肤配置。</div>';
   } else {
-    grid.innerHTML = visible.map((themeRecord) => {
-      const selected = themeRecord.id === draftState.selectedThemeId;
-      const applied = themeRecord.id === appSnapshot.appliedThemeId;
-      return `<button
-        class="skin${applied ? " applied" : ""}"
-        type="button"
-        role="option"
-        data-theme-id="${escapeHtml(themeRecord.id)}"
-        aria-selected="${selected}"
-        aria-pressed="${selected}"
-        title="${escapeHtml(themeRecord.detail || themeRecord.title)}"
-      >
-        <span class="swatch">
-          <i style="background:${themeRecord.light.accent}"></i>
-          <i style="background:${themeRecord.dark.accent}"></i>
-        </span>
-        <span class="skinName">${escapeHtml(themeRecord.title)}</span>
-      </button>`;
-    }).join("");
+    grid.innerHTML = visible.map(skinMarkup).join("");
+  }
+  if (focusedId) {
+    grid.querySelector(`button[data-theme-id="${CSS.escape(focusedId)}"]`)?.focus();
   }
   const pager = byId("pager");
   pager.hidden = pages <= 1;
@@ -475,7 +496,7 @@ function renderControls() {
   byId("resetButton").disabled = isBusy;
 
   const selectedIsApplied = draftState.selectedThemeId === appSnapshot.appliedThemeId
-    && !themeDirty;
+    && !appliedThemeDirty;
   byId("skinHint").textContent = selectedIsApplied
     ? "已应用"
     : draftState.selectedThemeId
@@ -518,7 +539,7 @@ function acceptSnapshot(rawState, { preserveDraft = false, selectThemeId = null 
     }
   } else {
     draftState = draftFromSnapshot(nextSnapshot);
-    themeDirty = false;
+    appliedThemeDirty = false;
   }
   keepSelectedThemeVisible();
   renderAll();
@@ -557,7 +578,7 @@ function syncCustomFields() {
     const input = tile.querySelector("input[type='color']");
     const value = normalizeHex(scheme[input.dataset.key], "#ffffff");
     input.value = value;
-    tile.querySelector("code").textContent = value.toUpperCase();
+    tile.querySelector("input.hexInput").value = value.toUpperCase();
   }
   for (const field of METRIC_FIELDS) {
     const input = byId("metricGrid").querySelector(`input[data-metric="${field.key}"]`);
@@ -592,6 +613,15 @@ function updateCustomPreview() {
     `${Math.min(clampNumber(scheme.fontPoint, 12, 28, 16), 17)}px`;
 }
 
+function nextCustomThemeName() {
+  const titles = new Set(appSnapshot.themes.map((item) => item.title));
+  let index = appSnapshot.themes.filter((item) => item.isUser).length + 1;
+  while (titles.has(`我的皮肤 ${index}`)) {
+    index += 1;
+  }
+  return `我的皮肤 ${index}`;
+}
+
 function openThemeDialog() {
   const themeRecord = selectedTheme();
   const editing = Boolean(themeRecord?.isUser && themeRecord.origin === "user");
@@ -602,7 +632,6 @@ function openThemeDialog() {
     return;
   }
   const source = themeRecord;
-  const userCount = appSnapshot.themes.filter((item) => item.isUser).length;
   themeDraftState = {
     isEdit: editing,
     themeId: editing ? source.id : null,
@@ -618,11 +647,9 @@ function openThemeDialog() {
   byId("customTitle").textContent = editing ? "编辑皮肤" : "自定义皮肤";
   byId("customSubtitle").textContent = editing
     ? "修改后会写回当前自定义皮肤，点击「应用」后生效"
-    : "浅色与深色各保存一套配色与窗口细节";
+    : "基于当前皮肤复制，浅色与深色各保存一套配色与窗口细节";
   byId("customSubmitButton").textContent = editing ? "保存修改" : "添加皮肤";
-  byId("customNameInput").value = editing
-    ? source.title
-    : `我的皮肤 ${userCount + 1}`;
+  byId("customNameInput").value = editing ? source.title : nextCustomThemeName();
   byId("customError").textContent = "";
   syncCustomFields();
   byId("customDialog").showModal();
@@ -655,8 +682,8 @@ async function submitCustomForm(event) {
     const selectedThemeId = editing
       ? themeDraftState.themeId
       : response?.createdThemeId ?? null;
-    if (editing) {
-      themeDirty = true;
+    if (editing && themeDraftState.themeId === appSnapshot.appliedThemeId) {
+      appliedThemeDirty = true;
     }
     byId("customDialog").close();
     await refreshSnapshot({
@@ -691,7 +718,27 @@ function handleCustomColorInput(event) {
   const value = normalizeHex(event.target.value, current[key]);
   current[key] = value;
   event.target.value = value;
-  event.target.closest(".colorTile").querySelector("code").textContent = value.toUpperCase();
+  event.target.closest(".colorTile").querySelector("input.hexInput").value = value.toUpperCase();
+  updateCustomPreview();
+}
+
+function handleCustomHexInput(event) {
+  if (!themeDraftState || !event.target.matches("input.hexInput")) {
+    return;
+  }
+  const key = event.target.dataset.hexKey;
+  if (!COLOR_FIELDS.some((field) => field.key === key)) {
+    return;
+  }
+  const current = themeDraftState[themeDraftState.schemeMode];
+  const value = normalizeHex(event.target.value.trim(), "");
+  if (!value) {
+    event.target.value = current[key].toUpperCase();
+    return;
+  }
+  current[key] = value;
+  event.target.value = value.toUpperCase();
+  event.target.closest(".colorTile").querySelector("input[type='color']").value = value;
   updateCustomPreview();
 }
 
@@ -721,160 +768,6 @@ function normalizeCustomMetricInput(event) {
   current[field.key] = value;
   event.target.value = String(value);
   updateCustomPreview();
-}
-
-function trialCandidatesFor(rawValue) {
-  const key = rawValue.toLowerCase().replaceAll("'", "");
-  if (!key) {
-    return [];
-  }
-  if (TRIAL_EXAMPLES[key]) {
-    return TRIAL_EXAMPLES[key];
-  }
-  const matches = Object.keys(TRIAL_EXAMPLES).filter((example) => example.startsWith(key));
-  return [...new Set(matches.flatMap((example) => TRIAL_EXAMPLES[example]))];
-}
-
-function highlightTrialCandidate() {
-  const list = byId("trialCandidates");
-  if (!list) {
-    return;
-  }
-  for (const [index, item] of [...list.children].entries()) {
-    item.classList.toggle("chosen", index === trialState.active);
-  }
-  list.children[trialState.active]?.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
-
-function updateTrialResults() {
-  const field = byId("trialInput");
-  const list = byId("trialCandidates");
-  const panel = list?.closest(".panel");
-  const preedit = byId("trialPreedit");
-  const hint = byId("trialHint");
-  if (!field || !list || !panel || !preedit || !hint) {
-    return;
-  }
-  const raw = field.value.match(/[a-z']+$/i)?.[0] ?? "";
-  const start = field.value.length - raw.length;
-  const key = raw.toLowerCase().replaceAll("'", "");
-  const entries = trialCandidatesFor(key).slice(0, clampNumber(draftState.pageSize, 3, 9, 7));
-  trialState = { entries, active: 0, raw, key, start };
-  list.replaceChildren();
-  panel.hidden = entries.length === 0;
-  preedit.textContent = key === "shijian" ? "shi jian" : raw;
-  if (key && entries.length === 0) {
-    hint.textContent = "示例词库未收录该拼音，试试 nihao、shijie 或 shijian";
-  } else {
-    hint.textContent = "示例词库 · 输入拼音，方向键切换，空格或数字键选词";
-  }
-  if (entries.length === 0) {
-    return;
-  }
-  entries.forEach((word, index) => {
-    const entry = document.createElement("button");
-    entry.type = "button";
-    entry.className = "entry";
-    entry.dataset.index = String(index);
-    const label = document.createElement("small");
-    label.textContent = String(index + 1);
-    entry.append(label, document.createTextNode(word));
-    if (index === 0 && key.length > 2) {
-      const note = document.createElement("em");
-      note.textContent = key === "shijian" ? "shi'jian" : key;
-      entry.append(note);
-    }
-    list.append(entry);
-  });
-  highlightTrialCandidate();
-}
-
-function selectTrialCandidate(index) {
-  if (!trialState.entries[index]) {
-    return;
-  }
-  const field = byId("trialInput");
-  field.value = field.value.slice(0, trialState.start) + trialState.entries[index];
-  updateTrialResults();
-  field.focus();
-  field.setSelectionRange(field.value.length, field.value.length);
-}
-
-function handleTrialKeydown(event) {
-  if (
-    event.isComposing
-    || event.ctrlKey
-    || event.metaKey
-    || event.altKey
-    || trialState.entries.length === 0
-  ) {
-    return;
-  }
-  if (["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(event.key)) {
-    event.preventDefault();
-    const step = ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 1;
-    trialState.active =
-      (trialState.active + step + trialState.entries.length) % trialState.entries.length;
-    highlightTrialCandidate();
-    return;
-  }
-  if (event.key === " " || event.key === "Enter" || /^[1-9]$/.test(event.key)) {
-    event.preventDefault();
-    const offset = event.key.length === 1 && event.key !== " "
-      ? Number(event.key) - 1
-      : trialState.active;
-    selectTrialCandidate(offset);
-  }
-}
-
-function trialStageHeight() {
-  const size = clampNumber(draftState.style.fontPoint, 12, 28, 16);
-  const count = clampNumber(draftState.pageSize, 3, 9, 7);
-  const height = draftState.layout === "vertical"
-    ? 164 + size * 1.25 + (size * 1.25 + 9) * count
-    : 194 + size * 2.5;
-  return Math.ceil(height);
-}
-
-function renderTrialStage(initialValue = "shijian") {
-  const dialog = byId("trialDialog");
-  dialog.innerHTML = `<div class="trialWrap">${stageMarkup("trial", true)}</div>`;
-  const stage = dialog.querySelector(".stage");
-  const scheme = selectedScheme();
-  applyStagePalette(
-    stage,
-    scheme,
-    clampNumber(draftState.style.fontPoint, 12, 28, 16),
-    selectedFontOption().previewFamily,
-  );
-  stage.style.height = `${trialStageHeight()}px`;
-  const field = byId("trialInput");
-  if (field) {
-    field.value = initialValue;
-  }
-  updateTrialResults();
-  if (field) {
-    field.focus();
-    field.select();
-  }
-}
-
-function openTrialDialog() {
-  const dialog = byId("trialDialog");
-  if (dialog.open) {
-    return;
-  }
-  renderTrialStage("shijian");
-  dialog.showModal();
-  byId("trialInput")?.focus();
-  byId("trialInput")?.select();
-}
-
-function closeTrialDialog() {
-  const dialog = byId("trialDialog");
-  if (dialog.open) {
-    dialog.close();
-  }
 }
 
 function applyDraft() {
@@ -915,7 +808,7 @@ async function cancelDraft() {
   }
   try {
     await refreshSnapshot();
-    setStatus("已撤销未应用的更改。", "info");
+    setStatus("已恢复为已生效的外观设置。", "info");
   } catch (error) {
     setStatus(`刷新失败：${error.message}`, "error");
   }
@@ -1022,13 +915,21 @@ async function openAdvanced() {
 
 function buildStaticControls() {
   byId("colorGrid").innerHTML = COLOR_FIELDS.map((field) => `
-    <label class="colorTile">
+    <div class="colorTile">
       <input type="color" data-key="${field.key}" aria-label="${escapeHtml(field.label)}"/>
       <span>
         <b>${escapeHtml(field.label)}</b>
-        <code></code>
+        <input
+          class="hexInput"
+          type="text"
+          data-hex-key="${field.key}"
+          maxlength="7"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="${escapeHtml(field.label)}十六进制值"
+        />
       </span>
-    </label>
+    </div>
   `).join("");
   byId("metricGrid").innerHTML = METRIC_FIELDS.map((field) => `
     <label class="metric">
@@ -1047,6 +948,17 @@ function buildStaticControls() {
       </em>
     </label>
   `).join("");
+}
+
+function selectSkin(themeId) {
+  if (!draftState || draftState.selectedThemeId === themeId) {
+    return;
+  }
+  draftState.selectedThemeId = themeId;
+  renderPreview();
+  updateSkinStates();
+  renderControls();
+  refreshDraftStatus();
 }
 
 function bindEvents() {
@@ -1100,22 +1012,48 @@ function bindEvents() {
 
   byId("skinGrid").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-theme-id]");
-    if (!button || isBusy || draftState.selectedThemeId === button.dataset.themeId) {
+    if (!button || isBusy) {
       return;
     }
-    draftState.selectedThemeId = button.dataset.themeId;
-    renderAll();
-    refreshDraftStatus();
+    selectSkin(button.dataset.themeId);
+  });
+
+  byId("skinGrid").addEventListener("keydown", (event) => {
+    const buttons = [...byId("skinGrid").querySelectorAll("button[data-theme-id]")];
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0) {
+      return;
+    }
+    const columns = 3;
+    let next = null;
+    if (event.key === "ArrowRight") {
+      next = Math.min(buttons.length - 1, index + 1);
+    } else if (event.key === "ArrowLeft") {
+      next = Math.max(0, index - 1);
+    } else if (event.key === "ArrowDown") {
+      next = Math.min(buttons.length - 1, index + columns);
+    } else if (event.key === "ArrowUp") {
+      next = Math.max(0, index - columns);
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = buttons.length - 1;
+    }
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    buttons[next].focus();
   });
 
   byId("skinGrid").addEventListener("dblclick", (event) => {
     const button = event.target.closest("button[data-theme-id]");
-    if (!button) {
+    if (!button || !draftState) {
       return;
     }
+    selectSkin(button.dataset.themeId);
     const themeRecord = appSnapshot.themes.find((item) => item.id === button.dataset.themeId);
     if (themeRecord?.isUser) {
-      draftState.selectedThemeId = themeRecord.id;
       openThemeDialog();
     }
   });
@@ -1131,49 +1069,20 @@ function bindEvents() {
   byId("applyButton").addEventListener("click", applyDraft);
 
   byId("previewMount").addEventListener("click", (event) => {
-    if (event.target.closest("#previewOpenButton") || event.target.closest("#stageInput")) {
-      openTrialDialog();
-    }
-  });
-  byId("previewMount").addEventListener("keydown", (event) => {
-    if (
-      event.target.closest("#stageInput")
-      && (event.key === "Enter" || event.key === " ")
-    ) {
-      event.preventDefault();
-      openTrialDialog();
+    if (event.target.closest("#openPreviewButton")) {
+      renderExpandedPreview();
     }
   });
 
-  const trialDialog = byId("trialDialog");
-  trialDialog.addEventListener("click", (event) => {
-    if (event.target === trialDialog || event.target.closest("#trialCloseButton")) {
-      closeTrialDialog();
-      return;
-    }
-    const candidate = event.target.closest(".entry[data-index]");
-    if (candidate) {
-      selectTrialCandidate(Number(candidate.dataset.index));
+  const previewDialog = byId("previewDialog");
+  previewDialog.addEventListener("click", (event) => {
+    if (event.target === previewDialog || event.target.closest("#closePreviewButton")) {
+      closePreviewDialog();
     }
   });
-  trialDialog.addEventListener("input", (event) => {
-    if (event.target.id === "trialInput" && !event.isComposing) {
-      updateTrialResults();
-    }
-  });
-  trialDialog.addEventListener("compositionend", (event) => {
-    if (event.target.id === "trialInput") {
-      updateTrialResults();
-    }
-  });
-  trialDialog.addEventListener("keydown", (event) => {
-    if (event.target.id === "trialInput") {
-      handleTrialKeydown(event);
-    }
-  });
-  trialDialog.addEventListener("close", () => {
-    trialDialog.replaceChildren();
-    byId("previewOpenButton")?.focus();
+  previewDialog.addEventListener("close", () => {
+    previewDialog.replaceChildren();
+    byId("openPreviewButton")?.focus();
   });
 
   const customDialog = byId("customDialog");
@@ -1193,41 +1102,83 @@ function bindEvents() {
     syncCustomFields();
   });
   byId("colorGrid").addEventListener("input", handleCustomColorInput);
+  byId("colorGrid").addEventListener("change", handleCustomHexInput);
   byId("metricGrid").addEventListener("input", handleCustomMetricInput);
   byId("metricGrid").addEventListener("focusout", normalizeCustomMetricInput);
+  byId("retryButton").addEventListener("click", loadSettings);
 
   systemDark.addEventListener("change", () => {
     if (!draftState) {
       return;
     }
     renderPreview();
-    if (byId("trialDialog").open) {
-      const field = byId("trialInput");
-      const value = field?.value ?? "shijian";
-      renderTrialStage(value);
+    if (byId("previewDialog")?.open) {
+      renderExpandedPreview();
     }
   });
+  window.addEventListener("resize", handleViewportResize);
+}
+
+function handleViewportResize() {
+  if (!draftState || resizeQueued) {
+    return;
+  }
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false;
+    if (!draftState) {
+      return;
+    }
+    fitLiveCandidates();
+  });
+}
+
+function setSheetControlsDisabled(disabled) {
+  for (const control of document.querySelectorAll(".sheet button, .sheet select")) {
+    if (control.id === "retryButton") {
+      continue;
+    }
+    control.disabled = disabled;
+  }
+}
+
+async function loadSettings() {
+  if (loading) {
+    return;
+  }
+  loading = true;
+  byId("retryButton").hidden = true;
+  setSheetControlsDisabled(false);
+  byId("app").classList.add("is-loading");
+  try {
+    await refreshSnapshot();
+    refreshDraftStatus();
+    if (!subscribed) {
+      subscribed = true;
+      appBridge.onEvent((event) => {
+        if (event.event !== "refresh") {
+          return;
+        }
+        refreshSnapshot()
+          .then(() => setStatus("外观设置已更新。", "info"))
+          .catch((error) => setStatus(`刷新失败：${error.message}`, "error"));
+      });
+    }
+  } catch (error) {
+    byId("app").classList.remove("is-loading");
+    setSheetControlsDisabled(true);
+    byId("retryButton").hidden = false;
+    setStatus(`读取外观设置失败：${error.message}`, "error");
+  } finally {
+    loading = false;
+  }
 }
 
 async function initialize() {
   appBridge = createBridge();
   buildStaticControls();
   bindEvents();
-  try {
-    await refreshSnapshot();
-    refreshDraftStatus();
-    appBridge.onEvent((event) => {
-      if (event.event !== "refresh") {
-        return;
-      }
-      refreshSnapshot()
-        .then(() => setStatus("外观设置已更新。", "info"))
-        .catch((error) => setStatus(`刷新失败：${error.message}`, "error"));
-    });
-  } catch (error) {
-    byId("app").classList.remove("is-loading");
-    setStatus(`读取外观设置失败：${error.message}`, "error");
-  }
+  await loadSettings();
 }
 
 initialize();

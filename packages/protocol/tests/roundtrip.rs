@@ -14,3 +14,15 @@ fn envelope_fixture_roundtrips() {
         serde_json::from_str(&encoded).expect("encoded envelope must deserialize");
     assert_eq!(decoded, envelope);
 }
+
+#[test]
+fn direct_message_kinds_roundtrip() {
+    for (kind, text) in [
+        (MessageKind::DirectSignal, "direct_signal"),
+        (MessageKind::DirectEndpoint, "direct_endpoint"),
+        (MessageKind::GroupRoster, "group_roster"),
+    ] {
+        assert_eq!(kind.as_str(), text);
+        assert_eq!(MessageKind::parse(text), Some(kind));
+    }
+}

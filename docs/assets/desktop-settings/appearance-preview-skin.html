@@ -536,7 +536,7 @@ function render(){
  for(const [offset,word] of words.slice(0,count).entries()){
    const entry=document.createElement('span')
    entry.className='entry'
-   entry.innerHTML='<small>'+(offset+1)+'</small>'+word+(offset===0?"<em>shi'jian</em>":offset===1?'<em>shi</em>':'')
+   entry.innerHTML='<small>'+(offset+1)+'</small>'+word+(offset<2?"<em>shi'jian</em>":'')
    list.append(entry)
  }
  if(!modal.open){

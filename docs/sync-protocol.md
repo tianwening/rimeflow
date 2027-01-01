@@ -78,7 +78,7 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 | --- | --- |
 | `protocol_version` | `1` |
 | `message_id` | `msg_` + 32 位 hex 随机数；幂等键 |
-| `kind` | `clipboard`、`keepalive`、`ack` 等枚举字符串 |
+| `kind` | `clipboard`、`keepalive`、`ack`、`dictionary_revision` 等；v1 可选扩展：`direct_signal`、`direct_endpoint`、`group_roster`（需能力协商，客户端当前仅消费/发送 `group_roster`） |
 | `sender_device_id` / `recipient_device_id` | 发送与目标设备；Phase 1 始终定向到单台设备 |
 | `device_group_id` | 私有设备组 ID |
 | `sent_at_unix_ms` / `expires_at_unix_ms` | 时间戳（默认 TTL 7 天，最大 30 天） |
@@ -122,17 +122,24 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 
 服务端限制与校验：信封 ≤ 256 KiB、剪贴板密文字段上限、邀请 TTL ≤ 15 分钟、待确认请求 TTL 10 分钟、
 每设备 300 条/分钟限流、发送者/设备组必须与认证设备一致、收件人必须为同组 active 设备。
-过期消息/邀请与待确认请求由定时清理（每 5 分钟）移除。
+过期消息/邀请与待确认请求由定时清理（每 5 分钟）移除。`/api/v1/meta` 的
+`capabilities` 额外声明 `direct_signal`、`direct_endpoint`、`group_roster` 布尔能力；
+旧服务端缺失字段按不支持处理。
 
 ## 6. WebSocket 帧
 
 入口 `GET /ws`。连接后 10 秒内首帧必须为：
-`{"type":"hello","protocol_version":1,"token":"..."}`。
+`{"type":"hello","protocol_version":1,"token":"...","capabilities":["..."]}`；其中
+`capabilities` 可选，为长度 ≤ 32 的字符串数组（元素匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`），
+缺失等同空数组，重复项去重，非法值返回 `invalid_capabilities` 并以 `1008` 关闭。
 鉴权失败以 `1008` 关闭并返回 `{"type":"error","code":"unauthorized_device"}`。
 
 服务端 → 客户端：
 
-- `hello_ok`：`device_id`、`group_id`、`latest_sequence`、`group_epoch`、`cursor`。
+- `hello_ok`：`device_id`、`group_id`、`latest_sequence`、`group_epoch`、`cursor`；
+  以及 `server_capabilities`（当前为 `direct.signal.v1`、`direct.endpoint.v1`、
+  `group_roster.v1`）与 `peer_capabilities`（按同组在线 active 设备 ID 汇总的已声明能力）。
+  旧服务端不返回这两个字段，客户端按空处理。
 - `message`：`server_sequence`、`envelope`（仅转发给同组其他 active 设备；定向消息只发给收件人）。
 - `pending_result`：`messages`、`latest_sequence`、`cursor`、`acknowledged_sequence`。
 - `sent`：`message_id`、`server_sequence`、`duplicate`。
@@ -142,7 +149,9 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 
 客户端 → 服务端：`hello`、`send`（`envelope`）、`pending`（`after?`/`limit?`）、`ack`（`server_sequence`）、`ping`。
 每帧重新校验设备仍为 active；设备被撤销时连接立即收到 `device_revoked` 并以 `1008` 关闭。
-单帧上限 300 KiB。日志不记录令牌、明文或密文内容。
+单帧上限 300 KiB。日志不记录令牌、明文或密文内容。当前客户端 `hello` 只声明
+`group_roster.v1`；`direct_signal` / `direct_endpoint` 已进入服务端白名单与能力声明，
+但尚无客户端发送方或消费方，不得在未协商成功时发送。
 
 ## 7. 投递、ACK 与排序
 
@@ -156,6 +165,40 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
 ## 8. 平台接入与边界
 
 - 服务端无法解密 `ciphertext`；可见元数据为设备 ID、类型、长度、时间戳与路由。
+- **同步默认关闭**：`ClientState.sync_clipboard` 与 `auto_write` 的默认值均为 `false`。关闭
+  同步时，`SyncClient::start` 返回 `sync_disabled`，不会启动同步连接；入站剪贴板消息帧
+  不会解密、入历史或触发远端自动写入，只确认传输游标而不应用内容；唯一的例外是群主
+  签名的 `group_roster` 名单控制消息仍会校验并更新本地名单（不涉及剪贴板内容）。未发送
+  队列在关闭时清空，重新开启不会补发关闭期间捕获的剪贴板。自动写入只有在剪贴板同步
+  开启时才允许为真。
+- 协议 v1 的中继传输仍为 HTTPS/WebSocket；局域网直连作为同一 `Envelope` 的另一种传输
+  已实现并通过 Mac↔Windows 真机 C ABI 验证：`packages/sync-core/src/direct.rs` 提供
+  Ed25519 钉扎 TLS 1.3、`GroupRoster`、4 字节长度前缀 JSON 帧、`Envelope`/`Receipt`/
+  控制帧与 ALPN `rimeflow-direct/1`；`direct_node.rs` 提供 TCP 49871 监听、UDP 49872
+  同子网广播发现（`RFD1`，只含设备标签哈希与端口，不是 mDNS）、手动连接、双连接去重、
+  直连出站持久化与重连补发。C ABI `rimeflow_client_direct_*` 已导出，macOS/Windows
+  客户端已接入；JNI 直连与手动地址 UI 尚未实现；设计见
+  [lan-direct-sync.md](lan-direct-sync.md)。
+- **无服务器局域网配对（已实现）**：不经过服务端 token/HTTP，复用现有
+  invite/join/confirm 签名与 `GroupRoster`，通过三个 URL-safe base64（无填充）JSON
+  `{"v":1,...}` 链接在带外交换：
+  - `rimeflow://lan-pair?data=...`：群主邀请（`invite_id`、`invite_secret`、
+    `invite_payload`，默认 10 分钟有效）；群主首次调用 `init_local_owner` 生成本地
+    `group_id`、自身 peer 与初始 `GroupRoster`（不写 server_url/token）。
+  - `rimeflow://lan-pair-join?data=...`：加入方 `accept_lan_invite` 生成并签名的 join
+    payload（同时带回邀请材料供群主校验）。
+  - `rimeflow://lan-pair-confirm?data=...`：群主 `confirm_lan_join` 校验邀请哈希、有效期、
+    join 签名后签发 `MemberCertificate`、更新 `GroupRoster` 并返回
+    `invite_payload` + `confirm_payload` + `roster`；邀请一次性消费。
+  加入方 `finish_lan_join` 校验 confirm 签名、群主身份、名单版本与自身成员证书后才写入
+  `group_owner`/`group_id`/peers/roster。C ABI 对应 `rimeflow_client_init_local_owner`、
+  `rimeflow_client_create_lan_invite`、`rimeflow_client_accept_lan_invite`、
+  `rimeflow_client_inspect_lan_join`、`rimeflow_client_confirm_lan_join`、
+  `rimeflow_client_finish_lan_join`；全流程无服务器时也能启动直连并收发剪贴板信封。
+- 直连投递与中继共用 `pending_outbox`：发送前先持久化；对端回 `receipt` 后按
+  `message_id` 移除；重连时仅重发同一对端尚未确认且未过期的信封，复用原 `message_id`
+  与密文，接收端按 `message_id` 去重并仍回执。局域网直连优先，无直连时按现有中继路径
+  生成待发送请求；不提供官方公共中继。
 - 客户端本地持久化：
   - Android 使用 Android Keystore 加密存储敏感同步状态（AES-GCM；API 21–22 使用 Keystore RSA
     包裹 AES 密钥后以 AES-GCM 加密），普通 `SharedPreferences` 仅保存非敏感开关与显示字段；
@@ -173,8 +216,13 @@ ACK 游标和 WebSocket 实时转发；Phase 2 在 Android 端通过 JNI 调用�
     与配对/设备/剪贴板历史对话框；剪贴板复制先进入持久化发件箱，在启动、重连及 15 秒定时
     轮询时通过共享 HTTP 传输补发，配对链接仅写本机剪贴板而不参与同步。
     `rimeflow_sync_core.dll` 由 `scripts/build-windows-sync-core.ps1` 构建并随 RimeFlow 安装包
-    分发；该端已通过 MinGW `-fsyntax-only` 静态检查，尚未在 Windows 主机上进行 MSVC 编译、
-    打包与实机联调。
+    分发；已在 Windows 11 主机上用 MSVC 编译 `rimeflow_sync_core.dll` 与 `WeaselServer.exe`，
+    并完成 Mac↔Windows 的直连 C ABI 真机联调（自动发现、双向剪贴板、回执、离线入队重连
+    补发、双连接去重；中继关闭、无中继请求）。**尚未**打包、安装新版客户端做完整 UI
+    端到端验证。
 - 配对展示与公钥核对：桌面端配对以 `rimeflow://pair?invite_id=...&invite_secret=...&invite_payload=...&server_url=...`
-  链接/二维码传递一次性邀请；`scripts/pair-desktop.py` 可生成二维码或配对链接。Android 使用
-  ZXing 扫描该二维码并提交加入请求；群主端在确认前核对加入方 Ed25519 公钥并显式批准。
+  链接/二维码传递一次性邀请；无服务器局域网配对使用上述 `rimeflow://lan-pair*` 三步
+  链接/二维码，群主在确认前逐字展示加入方设备名、平台、设备 ID 与完整 Ed25519 公钥并要求
+  显式确认。`scripts/pair-desktop.py` 仍可辅助自建中继配对生成二维码或配对链接。Android
+  当前使用 ZXing 扫描中继 `rimeflow://pair` 二维码并提交加入请求；`lan-pair*` 的 Android
+  扫码流程尚未接入。

@@ -9,6 +9,7 @@ export interface Connection {
   deviceId: string | null;
   groupId: string | null;
   authenticated: boolean;
+  capabilities: string[];
 }
 
 export class SyncHub {
@@ -77,6 +78,42 @@ export class SyncHub {
     if (group.size === 0) {
       this.connections.delete(connection.groupId);
     }
+  }
+
+  peerCapabilities(groupId: string, excludeDeviceId: string): Record<string, string[]> {
+    const group = this.connections.get(groupId);
+    if (!group) {
+      return {};
+    }
+    const byDevice = new Map<string, Set<string>>();
+    for (const connection of group) {
+      if (
+        !connection.authenticated ||
+        connection.deviceId === null ||
+        connection.deviceId === excludeDeviceId
+      ) {
+        continue;
+      }
+      const device = findDeviceById(this.db, connection.deviceId);
+      if (!device || device.status !== "active") {
+        continue;
+      }
+      let capabilities = byDevice.get(connection.deviceId);
+      if (!capabilities) {
+        capabilities = new Set();
+        byDevice.set(connection.deviceId, capabilities);
+      }
+      for (const capability of connection.capabilities) {
+        capabilities.add(capability);
+      }
+    }
+    const output: Record<string, string[]> = {};
+    for (const [deviceId, capabilities] of [...byDevice.entries()].sort(([left], [right]) =>
+      left.localeCompare(right),
+    )) {
+      output[deviceId] = [...capabilities].sort();
+    }
+    return output;
   }
 
   closeDevice(deviceId: string): void {

@@ -52,6 +52,9 @@ export function createApp(db: AppDatabase, hub: SyncHub = new SyncHub(db)): Hono
         pairing: true,
         clipboard_sync: true,
         rime_dictionary_sync: false,
+        direct_signal: true,
+        direct_endpoint: true,
+        group_roster: true,
       },
     }),
   );

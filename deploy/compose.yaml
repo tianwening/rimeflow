@@ -1,0 +1,32 @@
+services:
+  server:
+    networks:
+      - rimeflow
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      RIMEFLOW_DOMAIN: ${RIMEFLOW_DOMAIN:?RIMEFLOW_DOMAIN is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - rimeflow-caddy-data:/data
+      - rimeflow-caddy-config:/config
+    networks:
+      - rimeflow
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  rimeflow-caddy-data:
+  rimeflow-caddy-config:
+
+networks:
+  rimeflow:

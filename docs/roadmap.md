@@ -98,6 +98,30 @@
 - Android 10+ 剪贴板限制、默认输入法权限和各厂商生命周期真机测试。
 - Windows、macOS、Android 三端双向同步、离线、冲突和耗电测试。
 
+## 同步传输增强（默认关闭、局域网优先、自建中继）
+
+这一组工作优先于跨公网无中继 P2P，不改变“同步默认关闭、本地优先”的产品前提：
+
+- **默认关闭（已实现核心语义）**：`ClientState`、Android、macOS、Windows 均改为新状态默认
+  不启用剪贴板同步和自动写入；核心关闭时拒绝启动、清空未发送队列、不接收并写入远端内容。
+  核心单元测试已覆盖，客户端编译/真机验证状态见“最新进度”。
+- **用户自建跨网络中继（已实现并补齐一键交付）**：保留现有自托管 Server 协议 v1，新增
+  `scripts/deploy-server.sh`、`deploy/compose.yaml`、`deploy/Caddyfile` 和仓库级
+  `.agents/skills/rimeflow-server/SKILL.md`；支持公网域名自动 HTTPS、`--local-only`
+  隧道/私有网络接入。真实 VPS/NAS 部署待目标主机实测。
+- **局域网直连（核心、桌面配对与直连已实现，完整 UI 验收待完成）**：同一 Wi-Fi 下已
+  开启同步的已配对设备通过 UDP 49872 同子网广播发现、TCP 49871 直连，复用现有加密信封、
+  回执与待发送队列；双拨号去重、离线入队重连补发和 `receipt` 清理已实现。无服务器配对
+  通过 `rimeflow://lan-pair*` 三步带外链接（复用 invite/join/confirm 签名与
+  `GroupRoster`）与离线二维码完成，macOS/Windows 配对窗口与状态文案已接入；Mac↔Windows
+  真机完成共享核心/C ABI 验证（无服务器配对、自动发现、双向剪贴板、无中继流量）。
+  Windows 安装脚本已加入仅 `Private` 配置的 TCP 49871 / UDP 49872 入站规则与卸载清理。
+  **尚未完成/验证**：mDNS/DNS-SD、手动地址兜底 UI、Android JNI 直连、`仅局域网`开关、
+  安装包实际安装后的防火墙规则与完整点击式 UI 端到端验收。技术方案与验收见
+  [lan-direct-sync.md](lan-direct-sync.md)。
+- **跨公网无中继 P2P（可选远期的评估）**：仅在至少一侧公网可达或可打洞时有条件可用，
+  不替代自建中继，见 [p2p-direct-sync.md](p2p-direct-sync.md)。
+
 ## Phase 3：用户词库及词频同步
 
 - 定义可同步数据白名单、安装标识映射、清单和加密分块。
@@ -126,7 +150,8 @@
 - Android 翻译功能（To Do）：例如输入或说中文，直接转换为英文。
 - Android 键盘内 AI 提问（To Do）：接入 AI 能力，允许用户手动填写模型 API Key 并在键盘内直接提问。
 - 图片、文件、富文本和结构化剪贴板。
-- 主题皮肤、自动更新、局域网发现/直连、WebDAV 后端和自定义 AI 模型。
+- 主题皮肤、自动更新、跨公网直连（无中继 P2P，规划见
+  [p2p-direct-sync.md](p2p-direct-sync.md)）、WebDAV 后端和自定义 AI 模型。
 
 这些能力不得提前引入到 Phase 0/1 的复杂架构中。
 
@@ -167,8 +192,9 @@
   - 已实现 Keychain 持久化 `ClientState`、`URLSession`/`URLSessionWebSocketTask` 重连、
     pending 拉取与 ACK、`NSPasteboard.changeCount` 轮询、防回环、自动写入默认关闭；
     所有网络/加解密/剪贴板轮询在专用工作队列执行，不进入 IMK 输入线程。
-  - 子菜单包含添加设备（二维码/配对链接与公钥核对）、设备列表/撤销、剪贴板历史、
-    自动写入开关和状态/重连。
+  - 子菜单按配对状态展示：未配对时只包含添加设备（二维码/配对链接与公钥核对）、
+    通过配对链接加入和同步设置入口；配对后包含设备列表/撤销、剪贴板历史、
+    自动写入开关、重连与重置。
   - **已实测（Xcode 27.3，2026-12-29 补录）**：`scripts/verify-macos-ffi.sh` 通过（universal
     `librimeflow_sync_core.a/.dylib` 与 arm64 Swift FFI 动态/静态探针）；首次完整
     Release 构建暴露 `Copy RimeFlow sync core` 未声明脚本输出导致 Xcode 脚本沙盒拒绝写入，
@@ -275,4 +301,53 @@
   的本地改动已分主题提交并更新 `.github/upstream-pins.json`（Windows 新增持久化发件箱
   与配对/设备/历史对话框提交 `e59b729`）。Windows 代码已通过 MinGW `-fsyntax-only` 静态
   检查和工程 XML 校验，但仍**未经过 MSVC 编译、打包和实机联测**。
+- 2027-01-01 同步默认关闭、混合理念与自托管交付：
+  - **默认关闭语义（已实现并验证核心）**：`ClientState` 的 `sync_clipboard` 与
+    `auto_write` 默认改为 `false`；关闭时不启动连接、不发送队列、不接收并应用远端剪贴板，
+    关闭时清空未发送队列，自动写入必须服从剪贴板同步开关。macOS、Android、Windows
+    客户端均补上相同门控与状态展示。`cargo fmt --check`、`cargo clippy --all-targets --
+    -D warnings`、`cargo test --workspace` 通过（sync-core 37 项、protocol 1 项；server_e2e
+    需外部服务端未跑）。
+  - **客户端验证边界**：macOS 通用同步核心已重建并通过 `verify-macos-ffi.sh`（arm64 运行态、
+    arm64+x86_64 链接），`RIMEFLOW_BUILD=1` arm64 Debug 构建成功并内嵌新核心；Android
+    `RimeFlowStoreTest`（含默认关闭断言）与 `spotlessCheck` 通过、`compileDebugKotlin`
+    通过；Windows `RimeFlowSyncService.cpp`、`RimeFlowSettingsClipboard.cpp`、
+    `RimeFlowSettingsWindow.cpp` 通过 MinGW `-fsyntax-only` 静态检查，`WeaselTrayIcon.cpp`/
+    `WeaselServerApp.cpp`、MSVC、安装包和真机仍**未验证**。本轮未打包或替换系统已安装客户端。
+  - **自托管交付**：新增 `deploy/compose.yaml`、`deploy/Caddyfile`、
+    `scripts/deploy-server.sh`（公网域名 Caddy 自动 HTTPS 或 `--local-only` 隧道模式）与
+    `.agents/skills/rimeflow-server/SKILL.md`。脚本通过 `bash -n`、参数/安全校验、dry-run
+    与 YAML 解析检查；当前开发机无 Docker，真实 Compose/Caddy 启动、证书签发、备份和
+    外部访问仍**未实测**。服务端 16 项测试、typecheck 与 build 复跑通过。
+  - **局域网直连**：无服务器二维码配对、mDNS/手动地址兜底、直连 TLS/现有加密信封和
+    “局域网优先、自建中继回退”设计落于 [lan-direct-sync.md](lan-direct-sync.md)。L1
+    共享核心已部分实现并验证：`packages/sync-core/src/direct.rs` 提供 Ed25519 自签证书
+    钉扎 TLS 1.3 双向会话、`GroupRoster` 签发/校验/冲突处理、300 KiB 帧编解码、`receipt`
+    与控制帧，sync-core 45 项单测通过，macOS 通用库/Android/Windows(MinGW) 目标构建通过；
+    该条为上轮状态；后续 C ABI、平台监听/发现与桌面接线进展见下方 2027-01-01 条目。
+    服务端已实现 `direct_signal`/`direct_endpoint`/`group_roster` 白名单、`/meta`
+    能力声明、WebSocket `hello` 可选 `capabilities` 与 `hello_ok` 的
+    `server_capabilities`/`peer_capabilities`；客户端中继名单传播与冲突检测单测通过。
+  - **文档与网站教程**：新增 [sync-guide.md](sync-guide.md)、重写
+    [deployment.md](deployment.md)，同步架构、协议、安全、剪贴板与 README，明确区分
+    已实现、已测、设计与未验证。
+  - **局域网直连跨机验证（2027-01-01）**：共享核心新增后台监听/发现线程、双连接去重、
+    直连出站持久化与重连补发、`receipt` 清理；C ABI `rimeflow_client_direct_*` 导出；
+    macOS 与 Windows 客户端已接入。Windows 11 上 MSVC 编译 `rimeflow_sync_core.dll`
+    与 `WeaselServer.exe` 成功；Mac↔Windows 真机验证自动发现、双向剪贴板、回执、离线
+    入队重连补发、双向同时拨号只保留单连接，且无中继请求；sync-core 单测 50 项通过。
+    **未验证/未完成**：无服务器配对、mDNS、手动地址 UI、JNI/Android、安装器防火墙
+    自动化、安装版客户端 UI 端到端同步与正式安装包。
+  - **无服务器配对、桌面 UI 与安装器规则（2027-01-01）**：`sync-core` 新增
+    `init_local_owner` / `create_lan_invite` / `accept_lan_invite` / `inspect_lan_join` /
+    `confirm_lan_join` / `finish_lan_join` 与对应 C ABI；macOS/Windows 客户端接入本地
+    建组、三步链接/二维码配对、状态摘要（局域网直连/自建中继/等待同一 Wi-Fi）与本地
+    设备列表刷新；macOS `Info-RimeFlow.plist` 加入本地网络权限说明（含多语言）；
+    Windows `install.nsi` 添加/卸载仅 `Private` 配置的 TCP 49871、UDP 49872 规则；
+    `qrcodegen`（MIT）离线生成二维码，confirm 链接过长时降级为复制完整链接。
+    验证：Rust `rimeflow-sync-core` 51 项测试、clippy `-D warnings` 通过；macOS Debug
+    构建（含通用同步核心）成功；Windows MSVC x64 Release `WeaselServer.exe` 构建成功；
+    `makensis /PPO`（RIMEFLOW_BUILD=1）预处理通过；Mac↔Windows 真机 C ABI 完成无服务器
+    配对 + 双向直连剪贴板 + 回执，`fallback_request_count=0`。**未验证**：点击式 UI
+    端到端、正式安装包与实际防火墙状态、Android、mDNS/手动地址。
 - 详细结果与风险见 [phase-1-2-report.md](phase-1-2-report.md)。

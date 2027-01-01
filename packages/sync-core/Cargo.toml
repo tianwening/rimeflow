@@ -22,6 +22,20 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 x25519-dalek.workspace = true
+rustls.workspace = true
+rustls-webpki.workspace = true
+rcgen.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+] }

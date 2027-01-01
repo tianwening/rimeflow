@@ -43,7 +43,8 @@
 [文字与格式](assets/desktop-settings/type.png) · [边框与效果](assets/desktop-settings/effects.png)
 
 常用页从上到下为跟随系统/浅色/深色、实时预览、皮肤色板、候选排列、每页候选数、候选字体和字号。
-候选窗标题右侧打开「高级设置」，保留实时预览和「放大查看」，可返回常用设置。两层共用草稿。
+实时预览在横向和竖向下使用同样的高度，最多展示前 4 个候选。右上角的「放大预览」按当前字号和排列展示完整一页，
+窗口空间不足时可在弹窗内滚动查看。弹窗只读。候选窗标题右侧打开「高级设置」，两层共用草稿。
 切换分组、进入其他页面再返回时保留草稿。取消回到上次应用值，恢复默认先进入预览，应用成功后
 更新已保存状态。失败保留草稿并提示原因。预览不应反复写 YAML 或重新部署。
 
@@ -220,11 +221,25 @@ Windows 新实现的受管词库写入只修改带管理头与 SHA-256 摘要的
   `node scripts/verify-pins.mjs` 输出 `All Phase 0 submodule pins are consistent.`；
   `git diff --check` 退出码为 0。
 - `cd packages/settings-ui && npm test && npm run build && npm run verify`：10 项测试通过，
-  产物 `dist/v1/index.html`（95060 字节，SHA-256 `472e2987c0cc378eccce612b07f85881b7c4d5f633daf1c93f1eff3ef710367a`）；
+  产物 `dist/v1/index.html`（93395 字节，SHA-256 `ffe2b2a638b221804dd178c78fc2c11c34eedf0ccadc8e7ec8c1eac47eea5d9f`）；
   `node packages/settings-ui/scripts/verify-lock.mjs clients/macos/RimeFlowSettingsUI.lock.json clients/windows/RimeFlowSettingsUI.lock.json`
-  两个锁文件校验通过。
-- macOS arm64 未签名 Debug 重新构建成功，bundle 内 `Resources/settings-ui/v1/index.html`
-  字节数与 SHA-256 与锁文件一致；Xcode 复制阶段在 `node` 可用时执行锁校验。
+  两个锁文件校验通过。浏览器 mock 验证横向、竖向预览的首个候选均带 `is-selected` 高亮，
+  「时间」「事件」注解均为 `shi'jian`；放大预览弹窗无输入控件，默认 7 项、竖向 9 项 28 px
+  和横向 9 项 28 px 均无内部溢出或滚动条，超出展示空间时以「另有 N 个」收束。
+- 共享设置页交互修复轮：`npm test`（10 项）与 `npm run verify` 通过，两个客户端锁文件同步到
+  当前产物；mock 浏览器在 1280×720、900×600、620×720、900×460 下复核：字号下拉完整显示，
+  窗口缩放后实时预览重新收束或展开，竖向默认 7 项全部显示（9 项 28 px 时以「另有 N 个」收束），
+  矮窗口自定义弹窗正文滚动且底部按钮可见，编辑未应用皮肤后切回已应用皮肤不再误报「待应用」，
+  恢复默认清除未应用状态，选中皮肤后焦点保留并支持方向键，色值可输入十六进制，
+  读取失败时禁用控件并显示「重试」。
+- 共享设置页交互修复后完成 macOS arm64 Release 构建与固定签名打包：产物
+  `clients/macos/package/RimeFlow-arm64.pkg`（74,339,475 字节，SHA-256
+  `2900216ddc02c5649aea4a7c9aa520006fba70cf038816ab2e445c37ba030dac`，覆盖此前 73,404,840
+  字节的旧包），包内 `Resources/settings-ui/v1/index.html` 与当前 `dist/v1` 逐字节一致、锁文件校验通过；
+  `scripts/verify-macos-app.sh`、`codesign --verify --deep --strict`（Authority=`RimeFlow Stable Signing`，
+  leaf `f22e2c9b378da2f66315b4c3310a65e03bbe02f3`）、`shasum -a 256 -c`、`scripts/install-macos.sh --dry-run` 均通过，
+  `RimeFlow --help` 启动冒烟正常。本轮未执行安装，系统内 `/Library/Input Methods/RimeFlow.app` 仍是
+  当日 07:29 安装的上一版，等待用户自行安装验证。
 
 未验证（当前开发机为 macOS arm64，没有 MSVC/ATL、Windows、Wine 或 Windows 桌面环境）：
 
@@ -246,7 +261,7 @@ Windows 新实现的受管词库写入只修改带管理头与 SHA-256 摘要的
 | 项目 | 位置 / 说明 |
 | --- | --- |
 | 共享源码 | `packages/settings-ui/src/`（`domain.js`、`mock.js`、`bridge.js`、`app.js`、`styles.css`、`index.html`） |
-| 构建产物 | `packages/settings-ui/dist/v1/index.html`、`manifest.json`（当前 `@rimeflow/settings-ui@0.1.0`，95060 字节，SHA-256 `472e2987c0cc378eccce612b07f85881b7c4d5f633daf1c93f1eff3ef710367a`） |
+| 构建产物 | `packages/settings-ui/dist/v1/index.html`、`manifest.json`（当前 `@rimeflow/settings-ui@0.1.0`，93395 字节，SHA-256 `ffe2b2a638b221804dd178c78fc2c11c34eedf0ccadc8e7ec8c1eac47eea5d9f`） |
 | 固定锁文件 | `clients/macos/RimeFlowSettingsUI.lock.json`、`clients/windows/RimeFlowSettingsUI.lock.json` |
 | 校验命令 | `npm test`、`npm run build`、`npm run verify`、`node scripts/verify-lock.mjs <锁文件…>` |
 | macOS 宿主 | `sources/RimeFlowSharedSettingsUI.swift`：`WKWebView` + `WKScriptMessageHandler`，读取 bundle `Resources/settings-ui/v1` |

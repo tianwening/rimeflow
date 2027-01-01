@@ -1,19 +1,22 @@
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rimeflow_protocol::{Envelope, MessageKind, Platform};
 use serde_json::{json, Value};
 
 use crate::client::{ClientError, ClientState, HttpResponse, JoinAttempt, SyncClient};
 use crate::crypto::{self, CryptoError, IdentityKeys, PeerPublic, SealParams};
+use crate::direct::{GroupRoster, RosterApply};
+use crate::direct_node::{DirectRuntime, DEFAULT_DIRECT_TCP_PORT};
 
 static CORE_VERSION: &[u8] = concat!(env!("CARGO_PKG_VERSION"), "\0").as_bytes();
 
 /// Opaque handle wrapping a stateful [`SyncClient`] behind a mutex for safe C/Swift/C++ use.
 pub struct RimeFlowClient {
-    inner: Mutex<SyncClient>,
+    inner: Arc<Mutex<SyncClient>>,
+    direct: Mutex<Option<DirectRuntime>>,
 }
 
 #[no_mangle]
@@ -315,7 +318,8 @@ pub extern "C" fn rimeflow_client_new(state_json: *const c_char) -> *mut RimeFlo
         };
         let client = SyncClient::new(state).ok()?;
         Some(Box::into_raw(Box::new(RimeFlowClient {
-            inner: Mutex::new(client),
+            inner: Arc::new(Mutex::new(client)),
+            direct: Mutex::new(None),
         })))
     }));
     result.ok().flatten().unwrap_or(std::ptr::null_mut())
@@ -356,7 +360,7 @@ pub extern "C" fn rimeflow_client_set_options(
     sync_clipboard: i32,
     auto_write: i32,
 ) -> *mut c_char {
-    with_client(client, |inner| {
+    let response = with_client(client, |inner| {
         if sync_clipboard >= 0 {
             inner.set_sync_clipboard(sync_clipboard != 0);
         }
@@ -364,7 +368,11 @@ pub extern "C" fn rimeflow_client_set_options(
             inner.set_auto_write(auto_write != 0);
         }
         Ok(json!({ "ok": true, "status": inner.status() }))
-    })
+    });
+    if sync_clipboard == 0 {
+        stop_direct_runtime(client);
+    }
+    response
 }
 
 /// Transitions the client to `connecting` and returns `{"ok":true,"ws_url":"...","hello_frame":"..."}`.
@@ -380,10 +388,12 @@ pub extern "C" fn rimeflow_client_start(client: *mut RimeFlowClient) -> *mut c_c
 /// Stops the client and clears active connecting/ready phase.
 #[no_mangle]
 pub extern "C" fn rimeflow_client_stop(client: *mut RimeFlowClient) -> *mut c_char {
-    with_client(client, |inner| {
+    let response = with_client(client, |inner| {
         inner.stop();
         Ok(json!({ "ok": true }))
-    })
+    });
+    stop_direct_runtime(client);
+    response
 }
 
 /// Computes the next reconnect delay in ms, or `null` when stopped/revoked.
@@ -561,6 +571,109 @@ pub extern "C" fn rimeflow_client_apply_register(
         let response = http_response(status, body)?;
         inner.apply_register_response(identity, &response)?;
         Ok(json!({ "ok": true, "status": inner.status() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_init_local_owner(
+    client: *mut RimeFlowClient,
+    identity_json: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let identity = parse_identity(
+            cstr(identity_json).ok_or(ClientError::InvalidState("missing identity"))?,
+        )?;
+        inner.init_local_owner(identity, now_unix_ms)?;
+        Ok(json!({ "ok": true, "status": inner.status() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_create_lan_invite(
+    client: *mut RimeFlowClient,
+    now_unix_ms: i64,
+    ttl_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let (invite, uri) = inner.create_lan_invite(now_unix_ms, ttl_ms)?;
+        Ok(json!({
+            "ok": true,
+            "invite": invite,
+            "uri": uri,
+            "status": inner.status(),
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_accept_lan_invite(
+    client: *mut RimeFlowClient,
+    identity_json: *const c_char,
+    invite_uri: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let identity = parse_identity(
+            cstr(identity_json).ok_or(ClientError::InvalidState("missing identity"))?,
+        )?;
+        let public_key = identity.ed25519_public_key.clone();
+        let uri = cstr(invite_uri).ok_or(ClientError::InvalidState("missing invite_uri"))?;
+        let (join_payload, join_uri) = inner.accept_lan_invite(identity, uri, now_unix_ms)?;
+        Ok(json!({
+            "ok": true,
+            "join_payload": join_payload,
+            "uri": join_uri,
+            "public_key": public_key,
+            "status": inner.status(),
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_inspect_lan_join(
+    client: *const RimeFlowClient,
+    join_uri: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let uri = cstr(join_uri).ok_or(ClientError::InvalidState("missing join_uri"))?;
+        let info = inner.inspect_lan_join(uri)?;
+        Ok(json!({ "ok": true, "info": info }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_confirm_lan_join(
+    client: *mut RimeFlowClient,
+    join_uri: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let uri = cstr(join_uri).ok_or(ClientError::InvalidState("missing join_uri"))?;
+        let (confirm_uri, peers) = inner.confirm_lan_join(uri, now_unix_ms)?;
+        Ok(json!({
+            "ok": true,
+            "uri": confirm_uri,
+            "peers": peers,
+            "status": inner.status(),
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_finish_lan_join(
+    client: *mut RimeFlowClient,
+    confirm_uri: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let uri = cstr(confirm_uri).ok_or(ClientError::InvalidState("missing confirm_uri"))?;
+        let peers = inner.finish_lan_join(uri, now_unix_ms)?;
+        Ok(json!({
+            "ok": true,
+            "peers": peers,
+            "status": inner.status(),
+        }))
     })
 }
 
@@ -842,6 +955,254 @@ pub extern "C" fn rimeflow_client_apply_sync_status(
         let response = http_response(status, body)?;
         let sync_status = inner.apply_sync_status_response(&response)?;
         Ok(json!({ "ok": true, "sync_status": sync_status, "status": inner.status() }))
+    })
+}
+
+fn stop_direct_runtime(client: *const RimeFlowClient) {
+    if client.is_null() {
+        return;
+    }
+    // SAFETY: callers pass a live handle created by `rimeflow_client_new`.
+    let handle = unsafe { &*client };
+    let mut guard = handle
+        .direct
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(mut runtime) = guard.take() {
+        runtime.stop();
+    }
+}
+
+fn with_direct<F>(client: *const RimeFlowClient, f: F) -> *mut c_char
+where
+    F: FnOnce(&mut Option<DirectRuntime>) -> Result<Value, String>,
+{
+    if client.is_null() {
+        return error_response("null_client");
+    }
+    match catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: callers pass a live handle created by `rimeflow_client_new`.
+        let handle = unsafe { &*client };
+        let mut guard = handle
+            .direct
+            .lock()
+            .map_err(|_| "direct_state_poisoned".to_owned())?;
+        f(&mut guard)
+    })) {
+        Ok(Ok(value)) => respond(value),
+        Ok(Err(code)) => error_response(&code),
+        Err(_) => error_response("internal_error"),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_issue_group_roster(
+    client: *mut RimeFlowClient,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let roster = inner.issue_group_roster(now_unix_ms)?;
+        Ok(json!({ "ok": true, "roster": roster, "status": inner.status() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_apply_group_roster(
+    client: *mut RimeFlowClient,
+    roster_json: *const c_char,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let raw = cstr(roster_json).ok_or(ClientError::InvalidState("invalid_roster_json"))?;
+        let roster: GroupRoster = serde_json::from_str(raw)
+            .map_err(|_| ClientError::InvalidState("invalid_roster_json"))?;
+        let applied = inner.import_group_roster(&roster)?;
+        let label = match applied {
+            RosterApply::Applied(payload) => {
+                return Ok(json!({
+                    "ok": true,
+                    "applied": "applied",
+                    "roster_version": payload.roster_version,
+                    "status": inner.status(),
+                }));
+            }
+            RosterApply::Unchanged => "unchanged",
+            RosterApply::Stale => "stale",
+        };
+        Ok(json!({ "ok": true, "applied": label, "status": inner.status() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_prepare_group_roster_send(
+    client: *mut RimeFlowClient,
+    roster_json: *const c_char,
+    now_unix_ms: i64,
+) -> *mut c_char {
+    with_client(client, |inner| {
+        let raw = cstr(roster_json).ok_or(ClientError::InvalidState("invalid_roster_json"))?;
+        let roster: GroupRoster = serde_json::from_str(raw)
+            .map_err(|_| ClientError::InvalidState("invalid_roster_json"))?;
+        let requests = inner.prepare_group_roster_send(&roster, now_unix_ms)?;
+        Ok(json!({ "ok": true, "requests": requests }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_direct_start(
+    client: *mut RimeFlowClient,
+    tcp_port: i32,
+    discovery_port: i32,
+) -> *mut c_char {
+    if client.is_null() {
+        return error_response("null_client");
+    }
+    // SAFETY: callers pass a live handle created by `rimeflow_client_new`.
+    let shared = unsafe { Arc::clone(&(*client).inner) };
+    let port = if tcp_port <= 0 {
+        DEFAULT_DIRECT_TCP_PORT
+    } else {
+        tcp_port as u16
+    };
+    with_direct(client, |slot| {
+        if let Some(runtime) = slot.as_ref() {
+            return Ok(json!({
+                "ok": true,
+                "running": true,
+                "tcp_port": runtime.tcp_port,
+                "discovery_port": runtime.discovery_port,
+                "connected": runtime.connected_peers(),
+                "active_connections": runtime.active_connections(),
+            }));
+        }
+        let runtime = DirectRuntime::start(shared, port, discovery_port)?;
+        let snapshot = json!({
+            "ok": true,
+            "running": true,
+            "tcp_port": runtime.tcp_port,
+            "discovery_port": runtime.discovery_port,
+            "connected": runtime.connected_peers(),
+            "active_connections": runtime.active_connections(),
+        });
+        *slot = Some(runtime);
+        Ok(snapshot)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_direct_stop(client: *mut RimeFlowClient) -> *mut c_char {
+    with_direct(client, |slot| {
+        if let Some(mut runtime) = slot.take() {
+            runtime.stop();
+        }
+        Ok(json!({ "ok": true, "running": false }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_direct_status(client: *const RimeFlowClient) -> *mut c_char {
+    if client.is_null() {
+        return error_response("null_client");
+    }
+    match catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: callers pass a live handle created by `rimeflow_client_new`.
+        let handle = unsafe { &*client };
+        let guard = handle
+            .direct
+            .lock()
+            .map_err(|_| "direct_state_poisoned".to_owned())?;
+        let value = match guard.as_ref() {
+            Some(runtime) => json!({
+                "ok": true,
+                "running": true,
+                "tcp_port": runtime.tcp_port,
+                "discovery_port": runtime.discovery_port,
+                "connected": runtime.connected_peers(),
+                "active_connections": runtime.active_connections(),
+            }),
+            None => json!({
+                "ok": true,
+                "running": false,
+                "tcp_port": 0,
+                "discovery_port": 0,
+                "connected": [],
+                "active_connections": 0,
+            }),
+        };
+        Ok::<Value, String>(value)
+    })) {
+        Ok(Ok(value)) => respond(value),
+        Ok(Err(code)) => error_response(&code),
+        Err(_) => error_response("internal_error"),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_direct_poll_events(
+    client: *const RimeFlowClient,
+    max_events: u32,
+) -> *mut c_char {
+    with_direct(client as *mut RimeFlowClient, |slot| {
+        let limit = if max_events == 0 {
+            32
+        } else {
+            max_events as usize
+        };
+        let events = match slot.as_ref() {
+            Some(runtime) => runtime.drain_events(limit),
+            None => Vec::new(),
+        };
+        Ok(json!({ "ok": true, "events": events }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_direct_connect(
+    client: *const RimeFlowClient,
+    device_id: *const c_char,
+    host: *const c_char,
+    port: i32,
+) -> *mut c_char {
+    with_direct(client as *mut RimeFlowClient, |slot| {
+        let runtime = slot
+            .as_ref()
+            .ok_or_else(|| "direct_not_running".to_owned())?;
+        let device_id = cstr(device_id).ok_or_else(|| "missing_device_id".to_owned())?;
+        let host = cstr(host).ok_or_else(|| "missing_host".to_owned())?;
+        if !(1..=65535).contains(&port) {
+            return Err("invalid_port".to_owned());
+        }
+        let address = runtime.connect_manual(device_id, host, port as u16)?;
+        Ok(json!({ "ok": true, "address": address.to_string() }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn rimeflow_client_direct_dispatch_clipboard(
+    client: *mut RimeFlowClient,
+    text: *const c_char,
+    now_unix_ms: i64,
+    source_app: *const c_char,
+) -> *mut c_char {
+    with_direct(client, |slot| {
+        let Some(runtime) = slot.as_ref() else {
+            return Ok(json!({
+                "ok": true,
+                "handled": false,
+                "delivered": [],
+                "requests": [],
+            }));
+        };
+        let text = cstr(text).ok_or_else(|| "invalid_clipboard_text".to_owned())?;
+        let source_app = optional_cstr(source_app).map(str::to_owned);
+        let (delivered, requests) = runtime
+            .dispatch_clipboard(text, now_unix_ms, source_app)
+            .map_err(|error| error.as_code().to_owned())?;
+        Ok(json!({
+            "ok": true,
+            "handled": true,
+            "delivered": delivered,
+            "requests": requests,
+        }))
     })
 }
 

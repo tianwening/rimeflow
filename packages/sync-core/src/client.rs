@@ -1,11 +1,13 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fmt;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rimeflow_protocol::{
-    ClipboardContentType, ClipboardPayload, Envelope, MessageKind, Platform, PROTOCOL_VERSION,
+    ClipboardContentType, ClipboardPayload, Envelope, MemberCertificate, MessageKind,
+    PairingInvitePayload, Platform, PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,6 +15,10 @@ use sha2::{Digest, Sha256};
 
 use crate::crypto::{
     self, CryptoError, IdentityKeys, InviteBundle, PeerPublic, SealParams, VerifiedConfirm,
+};
+use crate::direct::{
+    issue_group_roster, GroupRoster, GroupRosterPayload, RosterApply, RosterStore,
+    CAP_GROUP_ROSTER_V1, MAX_DIRECT_CAPABILITIES,
 };
 use crate::state::SyncPhase;
 
@@ -33,6 +39,7 @@ pub enum ClientError {
     InvalidUrl(&'static str),
     InvalidResponse(&'static str),
     AuthRevoked(String),
+    SyncDisabled,
     MessageTooLarge,
     NoActivePeers,
     Transport(String),
@@ -48,6 +55,7 @@ impl ClientError {
             Self::InvalidUrl(_) => "invalid_url",
             Self::InvalidResponse(_) => "invalid_response",
             Self::AuthRevoked(_) => "auth_revoked",
+            Self::SyncDisabled => "sync_disabled",
             Self::MessageTooLarge => "message_too_large",
             Self::NoActivePeers => "no_active_peers",
             Self::Transport(_) => "transport_error",
@@ -65,6 +73,7 @@ impl fmt::Display for ClientError {
             Self::InvalidUrl(message) => write!(formatter, "invalid_url: {message}"),
             Self::InvalidResponse(message) => write!(formatter, "invalid_response: {message}"),
             Self::AuthRevoked(code) => write!(formatter, "auth_revoked: {code}"),
+            Self::SyncDisabled => formatter.write_str("sync_disabled"),
             Self::MessageTooLarge => formatter.write_str("message_too_large"),
             Self::NoActivePeers => formatter.write_str("no_active_peers"),
             Self::Transport(message) => write!(formatter, "transport_error: {message}"),
@@ -367,7 +376,7 @@ pub struct ClientState {
     pub cursor: u64,
     #[serde(default = "default_group_epoch")]
     pub group_epoch: u64,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub sync_clipboard: bool,
     #[serde(default)]
     pub auto_write: bool,
@@ -377,14 +386,72 @@ pub struct ClientState {
     pub recent_message_ids: Vec<String>,
     #[serde(default)]
     pub pending_outbox: Vec<OutboxItem>,
+    #[serde(default)]
+    pub roster_store: RosterStore,
+    #[serde(default)]
+    pub server_capabilities: Vec<String>,
+    #[serde(default)]
+    pub peer_capabilities: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_lan_invite: Option<PendingLanInvite>,
+}
+
+const LAN_INVITE_URI_PREFIX: &str = "rimeflow://lan-pair?data=";
+const LAN_JOIN_URI_PREFIX: &str = "rimeflow://lan-pair-join?data=";
+const LAN_CONFIRM_URI_PREFIX: &str = "rimeflow://lan-pair-confirm?data=";
+
+fn encode_lan_uri(prefix: &str, value: &Value) -> Result<String, ClientError> {
+    let bytes = serde_json::to_vec(value)
+        .map_err(|_| ClientError::InvalidState("failed to serialize lan pairing"))?;
+    if bytes.len() > 192 * 1024 {
+        return Err(ClientError::InvalidState("lan pairing payload too large"));
+    }
+    Ok(format!("{prefix}{}", URL_SAFE_NO_PAD.encode(bytes)))
+}
+
+fn decode_lan_uri(uri: &str, prefix: &str) -> Result<Value, ClientError> {
+    let raw = uri
+        .trim()
+        .strip_prefix(prefix)
+        .ok_or(ClientError::Crypto(CryptoError::InvalidInvite))?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(raw)
+        .map_err(|_| ClientError::Crypto(CryptoError::InvalidInvite))?;
+    if bytes.is_empty() || bytes.len() > 192 * 1024 {
+        return Err(ClientError::Crypto(CryptoError::InvalidInvite));
+    }
+    let value: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| ClientError::Crypto(CryptoError::InvalidPayload))?;
+    if value.get("v").and_then(Value::as_u64) != Some(1) {
+        return Err(ClientError::Crypto(CryptoError::InvalidPayload));
+    }
+    Ok(value)
+}
+
+fn json_str<'a>(value: &'a Value, key: &str) -> Result<&'a str, ClientError> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .ok_or(ClientError::Crypto(CryptoError::InvalidPayload))
+}
+
+fn decode_lan_join_payload(
+    join_payload: &str,
+) -> Result<(rimeflow_protocol::PairingJoinPayload, LanJoinInfo), ClientError> {
+    let join = crypto::inspect_join_payload(join_payload)?;
+    let info = LanJoinInfo {
+        invite_id: join.invite_id.clone(),
+        device_id: join.joiner_device_id.clone(),
+        display_name: join.joiner_display_name.clone(),
+        platform: join.joiner_platform.as_str().to_owned(),
+        ed25519_public_key: join.joiner_ed25519_public_key.clone(),
+    };
+    Ok((join, info))
 }
 
 fn default_group_epoch() -> u64 {
     1
-}
-
-fn default_true() -> bool {
-    true
 }
 
 impl Default for ClientState {
@@ -398,11 +465,15 @@ impl Default for ClientState {
             group_owner: None,
             cursor: 0,
             group_epoch: 1,
-            sync_clipboard: true,
+            sync_clipboard: false,
             auto_write: false,
             last_clipboard_at_unix_ms: 0,
             recent_message_ids: Vec::new(),
             pending_outbox: Vec::new(),
+            roster_store: RosterStore::default(),
+            server_capabilities: Vec::new(),
+            peer_capabilities: BTreeMap::new(),
+            pending_lan_invite: None,
         }
     }
 }
@@ -426,8 +497,30 @@ impl fmt::Debug for ClientState {
             .field("last_clipboard_at_unix_ms", &self.last_clipboard_at_unix_ms)
             .field("recent_message_id_count", &self.recent_message_ids.len())
             .field("pending_outbox_count", &self.pending_outbox.len())
+            .field("has_roster", &self.roster_store.current.is_some())
+            .field("roster_conflict", &self.roster_store.conflict)
+            .field("server_capability_count", &self.server_capabilities.len())
+            .field("peer_capability_count", &self.peer_capabilities.len())
+            .field("has_pending_lan_invite", &self.pending_lan_invite.is_some())
             .finish()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingLanInvite {
+    pub invite_id: String,
+    pub invite_hash: String,
+    pub invite_payload: String,
+    pub expires_at_unix_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanJoinInfo {
+    pub invite_id: String,
+    pub device_id: String,
+    pub display_name: String,
+    pub platform: String,
+    pub ed25519_public_key: String,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -515,6 +608,9 @@ pub struct ClientStatus {
     pub auto_write: bool,
     pub ws_url: Option<String>,
     pub pending_outbox_count: usize,
+    pub has_roster: bool,
+    pub is_owner: bool,
+    pub roster_conflict: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -750,6 +846,26 @@ impl SyncClient {
         &self.state
     }
 
+    pub fn roster_store(&self) -> &RosterStore {
+        &self.state.roster_store
+    }
+
+    pub fn server_supports(&self, capability: &str) -> bool {
+        self.state
+            .server_capabilities
+            .iter()
+            .any(|candidate| candidate == capability)
+    }
+
+    pub fn peer_supports(&self, device_id: &str, capability: &str) -> bool {
+        self.state
+            .peer_capabilities
+            .get(device_id)
+            .is_some_and(|capabilities| {
+                capabilities.iter().any(|candidate| candidate == capability)
+            })
+    }
+
     pub fn export_state_json(&self) -> Result<String, ClientError> {
         serde_json::to_string(&self.state)
             .map_err(|_| ClientError::InvalidState("failed to serialize client state"))
@@ -779,20 +895,35 @@ impl SyncClient {
             auto_write: self.state.auto_write,
             ws_url,
             pending_outbox_count: self.state.pending_outbox.len(),
+            has_roster: self.state.roster_store.current.is_some(),
+            is_owner: self
+                .state
+                .identity
+                .as_ref()
+                .zip(self.state.group_owner.as_ref())
+                .is_some_and(|(identity, owner)| identity.device_id == owner.device_id),
+            roster_conflict: self.state.roster_store.conflict,
         }
     }
 
     pub fn set_sync_clipboard(&mut self, enabled: bool) {
         self.state.sync_clipboard = enabled;
+        if !enabled {
+            self.state.pending_outbox.clear();
+            self.state.auto_write = false;
+        }
     }
 
     pub fn set_auto_write(&mut self, enabled: bool) {
-        self.state.auto_write = enabled;
+        self.state.auto_write = enabled && self.state.sync_clipboard;
     }
 
     pub fn start(&mut self) -> Result<String, ClientError> {
         if self.fatal_auth_error {
             return Err(ClientError::AuthRevoked("device_revoked".to_owned()));
+        }
+        if !self.state.sync_clipboard {
+            return Err(ClientError::SyncDisabled);
         }
         if self.state.token.is_empty() || self.state.identity.is_none() {
             return Err(ClientError::NotConfigured("device is not registered"));
@@ -946,6 +1077,312 @@ impl SyncClient {
         self.reconnect_attempt = 0;
         self.phase = SyncPhase::Disconnected;
         Ok(())
+    }
+
+    pub fn init_local_owner(
+        &mut self,
+        identity: IdentityKeys,
+        now_unix_ms: i64,
+    ) -> Result<(), ClientError> {
+        crypto::validate_identity(&identity)?;
+        if !self.state.group_id.is_empty() || self.state.identity.is_some() {
+            return Err(ClientError::InvalidState("already_paired"));
+        }
+        self.state.server_url.clear();
+        self.state.token.clear();
+        self.state.identity = Some(identity.clone());
+        self.state.group_owner = Some(identity.to_peer());
+        self.state.group_id = crypto::generate_group_id();
+        self.state.peers = vec![PeerRecord {
+            device_id: identity.device_id.clone(),
+            display_name: identity.display_name.clone(),
+            platform: identity.platform.as_str().to_owned(),
+            ed25519_public_key: identity.ed25519_public_key.clone(),
+            x25519_public_key: identity.x25519_public_key.clone(),
+            status: "active".to_owned(),
+            member_cert: None,
+        }];
+        self.state.cursor = 0;
+        self.state.group_epoch = 1;
+        self.state.sync_clipboard = false;
+        self.state.auto_write = false;
+        self.state.last_clipboard_at_unix_ms = 0;
+        self.state.recent_message_ids.clear();
+        self.state.pending_outbox.clear();
+        self.state.roster_store = RosterStore::default();
+        self.state.server_capabilities.clear();
+        self.state.peer_capabilities.clear();
+        self.state.pending_lan_invite = None;
+        self.state.group_epoch = 1;
+        self.dedup = MessageDedup::new(DEFAULT_DEDUP_CAPACITY);
+        self.fatal_auth_error = false;
+        self.reconnect_attempt = 0;
+        self.phase = SyncPhase::Disconnected;
+        self.issue_group_roster(now_unix_ms)?;
+        Ok(())
+    }
+
+    pub fn create_lan_invite(
+        &mut self,
+        now_unix_ms: i64,
+        ttl_ms: i64,
+    ) -> Result<(InviteBundle, String), ClientError> {
+        let identity = self.require_identity()?.clone();
+        if !self.is_group_owner() {
+            return Err(ClientError::InvalidState("owner_only"));
+        }
+        if self.state.group_id.is_empty() {
+            return Err(ClientError::NotConfigured("missing group_id"));
+        }
+        let bundle = crypto::create_invite(&identity, now_unix_ms, ttl_ms)?;
+        self.state.pending_lan_invite = Some(PendingLanInvite {
+            invite_id: bundle.invite_id.clone(),
+            invite_hash: bundle.invite_hash.clone(),
+            invite_payload: bundle.invite_payload.clone(),
+            expires_at_unix_ms: bundle.expires_at_unix_ms,
+        });
+        let uri = encode_lan_uri(
+            LAN_INVITE_URI_PREFIX,
+            &json!({
+                "v": 1,
+                "invite_id": bundle.invite_id,
+                "invite_secret": bundle.invite_secret,
+                "invite_payload": bundle.invite_payload,
+            }),
+        )?;
+        Ok((bundle, uri))
+    }
+
+    pub fn accept_lan_invite(
+        &mut self,
+        identity: IdentityKeys,
+        invite_uri: &str,
+        now_unix_ms: i64,
+    ) -> Result<(String, String), ClientError> {
+        crypto::validate_identity(&identity)?;
+        if !self.state.group_id.is_empty() {
+            return Err(ClientError::InvalidState("already_paired"));
+        }
+        let value = decode_lan_uri(invite_uri, LAN_INVITE_URI_PREFIX)?;
+        let invite_id = json_str(&value, "invite_id")?;
+        let invite_secret = json_str(&value, "invite_secret")?;
+        let invite_payload = json_str(&value, "invite_payload")?;
+        let join_payload =
+            crypto::accept_invite(&identity, invite_id, invite_payload, now_unix_ms)?;
+        self.state.server_url.clear();
+        self.state.token.clear();
+        self.state.identity = Some(identity);
+        self.state.group_owner = None;
+        self.state.group_id.clear();
+        self.state.peers.clear();
+        self.state.cursor = 0;
+        self.state.group_epoch = 1;
+        self.state.sync_clipboard = false;
+        self.state.auto_write = false;
+        self.state.last_clipboard_at_unix_ms = 0;
+        self.state.recent_message_ids.clear();
+        self.state.pending_outbox.clear();
+        self.state.roster_store = RosterStore::default();
+        self.state.server_capabilities.clear();
+        self.state.peer_capabilities.clear();
+        self.state.pending_lan_invite = None;
+        self.dedup = MessageDedup::new(DEFAULT_DEDUP_CAPACITY);
+        self.fatal_auth_error = false;
+        self.reconnect_attempt = 0;
+        self.phase = SyncPhase::Disconnected;
+        let uri = encode_lan_uri(
+            LAN_JOIN_URI_PREFIX,
+            &json!({
+                "v": 1,
+                "invite_id": invite_id,
+                "invite_secret": invite_secret,
+                "invite_payload": invite_payload,
+                "join_payload": join_payload,
+            }),
+        )?;
+        Ok((join_payload, uri))
+    }
+
+    pub fn inspect_lan_join(&self, join_uri: &str) -> Result<LanJoinInfo, ClientError> {
+        let value = decode_lan_uri(join_uri, LAN_JOIN_URI_PREFIX)?;
+        let join_payload = json_str(&value, "join_payload")?;
+        let (_, info) = decode_lan_join_payload(join_payload)?;
+        Ok(info)
+    }
+
+    pub fn confirm_lan_join(
+        &mut self,
+        join_uri: &str,
+        now_unix_ms: i64,
+    ) -> Result<(String, Vec<PeerRecord>), ClientError> {
+        let identity = self.require_identity()?.clone();
+        if !self.is_group_owner() {
+            return Err(ClientError::InvalidState("owner_only"));
+        }
+        if self.state.group_id.is_empty() {
+            return Err(ClientError::NotConfigured("missing group_id"));
+        }
+        let value = decode_lan_uri(join_uri, LAN_JOIN_URI_PREFIX)?;
+        let invite_id = json_str(&value, "invite_id")?;
+        let invite_secret = json_str(&value, "invite_secret")?;
+        let invite_payload = json_str(&value, "invite_payload")?;
+        let join_payload = json_str(&value, "join_payload")?;
+        let pending = self
+            .state
+            .pending_lan_invite
+            .clone()
+            .ok_or(ClientError::Crypto(CryptoError::InvalidInvite))?;
+        if pending.invite_id != invite_id || pending.invite_payload != invite_payload {
+            return Err(ClientError::Crypto(CryptoError::InvalidInvite));
+        }
+        if crypto::invite_hash(invite_secret) != pending.invite_hash {
+            return Err(ClientError::Crypto(CryptoError::InvalidInvite));
+        }
+        if now_unix_ms > pending.expires_at_unix_ms {
+            return Err(ClientError::Crypto(CryptoError::Expired));
+        }
+        let (join, _) = decode_lan_join_payload(join_payload)?;
+        let confirm_payload = crypto::confirm_invite(
+            &identity,
+            invite_id,
+            &self.state.group_id,
+            join_payload,
+            now_unix_ms,
+        )?;
+        let joiner_peer = PeerPublic {
+            device_id: join.joiner_device_id.clone(),
+            ed25519_public_key: join.joiner_ed25519_public_key.clone(),
+            x25519_public_key: join.joiner_x25519_public_key.clone(),
+        };
+        let member_cert =
+            crypto::issue_member_cert(&identity, &self.state.group_id, &joiner_peer, now_unix_ms)?;
+        let record = PeerRecord {
+            device_id: join.joiner_device_id.clone(),
+            display_name: join.joiner_display_name.clone(),
+            platform: join.joiner_platform.as_str().to_owned(),
+            ed25519_public_key: join.joiner_ed25519_public_key.clone(),
+            x25519_public_key: join.joiner_x25519_public_key.clone(),
+            status: "active".to_owned(),
+            member_cert: Some(member_cert),
+        };
+        if let Some(existing) = self
+            .state
+            .peers
+            .iter_mut()
+            .find(|peer| peer.device_id == record.device_id)
+        {
+            *existing = record;
+        } else {
+            self.state.peers.push(record);
+        }
+        let roster = self.issue_group_roster(now_unix_ms)?;
+        self.state.pending_lan_invite = None;
+        let uri = encode_lan_uri(
+            LAN_CONFIRM_URI_PREFIX,
+            &json!({
+                "v": 1,
+                "invite_payload": pending.invite_payload,
+                "confirm_payload": confirm_payload,
+                "roster": roster,
+            }),
+        )?;
+        Ok((uri, self.state.peers.clone()))
+    }
+
+    pub fn finish_lan_join(
+        &mut self,
+        confirm_uri: &str,
+        now_unix_ms: i64,
+    ) -> Result<Vec<PeerRecord>, ClientError> {
+        let identity = self.require_identity()?.clone();
+        let value = decode_lan_uri(confirm_uri, LAN_CONFIRM_URI_PREFIX)?;
+        let invite_payload = json_str(&value, "invite_payload")?;
+        let confirm_payload = json_str(&value, "confirm_payload")?;
+        let roster_value = value
+            .get("roster")
+            .cloned()
+            .ok_or(ClientError::Crypto(CryptoError::InvalidPayload))?;
+        let roster: GroupRoster = serde_json::from_value(roster_value)
+            .map_err(|_| ClientError::Crypto(CryptoError::InvalidPayload))?;
+        let verified =
+            crypto::verify_confirm(invite_payload, &identity.device_id, confirm_payload)?;
+        if verified.joiner_device_id != identity.device_id {
+            return Err(ClientError::Crypto(CryptoError::InvalidInvite));
+        }
+        let invite: PairingInvitePayload =
+            serde_json::from_str(invite_payload).map_err(|_| CryptoError::InvalidPayload)?;
+        if invite.inviter_device_id != verified.inviter.device_id
+            || invite.inviter_ed25519_public_key != verified.inviter.ed25519_public_key
+            || invite.inviter_x25519_public_key != verified.inviter.x25519_public_key
+        {
+            return Err(ClientError::Crypto(CryptoError::InvalidInvite));
+        }
+        let mut roster_store = RosterStore::default();
+        roster_store
+            .apply(&roster, &verified.inviter, &verified.group_id)
+            .map_err(|error| ClientError::InvalidState(error.as_code()))?;
+        let payload = roster_store
+            .verified_current(&verified.inviter, &verified.group_id)
+            .map_err(|error| ClientError::InvalidState(error.as_code()))?;
+        let own_peer = identity.to_peer();
+        let own_cert = payload
+            .active_member_certs
+            .iter()
+            .find(|cert| cert.device_id == identity.device_id)
+            .ok_or(ClientError::Crypto(CryptoError::InvalidInvite))?;
+        let own_cert_json =
+            serde_json::to_string(own_cert).map_err(|_| CryptoError::InvalidPayload)?;
+        crypto::verify_member_cert(
+            &verified.inviter,
+            &verified.group_id,
+            &own_peer,
+            &own_cert_json,
+        )?;
+        let owner_record = PeerRecord {
+            device_id: verified.inviter.device_id.clone(),
+            display_name: invite.inviter_display_name.clone(),
+            platform: invite.inviter_platform.as_str().to_owned(),
+            ed25519_public_key: verified.inviter.ed25519_public_key.clone(),
+            x25519_public_key: verified.inviter.x25519_public_key.clone(),
+            status: "active".to_owned(),
+            member_cert: None,
+        };
+        let self_record = PeerRecord {
+            device_id: identity.device_id.clone(),
+            display_name: identity.display_name.clone(),
+            platform: identity.platform.as_str().to_owned(),
+            ed25519_public_key: identity.ed25519_public_key.clone(),
+            x25519_public_key: identity.x25519_public_key.clone(),
+            status: "active".to_owned(),
+            member_cert: Some(own_cert_json),
+        };
+        let group_changed = self.state.group_id != verified.group_id;
+        self.state.server_url.clear();
+        self.state.token.clear();
+        self.state.identity = Some(identity);
+        self.state.group_owner = Some(verified.inviter);
+        self.state.group_id = verified.group_id;
+        self.state.peers = vec![owner_record, self_record];
+        self.state.roster_store = roster_store;
+        self.state.cursor = 0;
+        self.state.group_epoch = 1;
+        self.state.last_clipboard_at_unix_ms = 0;
+        self.state.recent_message_ids.clear();
+        self.state.pending_outbox.clear();
+        self.state.pending_lan_invite = None;
+        self.state.server_capabilities.clear();
+        self.state.peer_capabilities.clear();
+        self.state.sync_clipboard = false;
+        self.state.auto_write = false;
+        if group_changed {
+            self.dedup = MessageDedup::new(DEFAULT_DEDUP_CAPACITY);
+        }
+        self.reconcile_peers_from_roster();
+        self.fatal_auth_error = false;
+        self.reconnect_attempt = 0;
+        self.phase = SyncPhase::Disconnected;
+        let _ = now_unix_ms;
+        Ok(self.state.peers.clone())
     }
 
     pub fn prepare_create_invite(
@@ -1390,6 +1827,7 @@ impl SyncClient {
         now_unix_ms: i64,
         source_app: Option<String>,
     ) -> Result<Vec<OutboxRequest>, ClientError> {
+        let _ = self.require_token()?;
         let envelopes = self.prepare_clipboard_envelopes(text, now_unix_ms, source_app)?;
         let mut out = Vec::with_capacity(envelopes.len());
         for envelope in envelopes {
@@ -1429,6 +1867,9 @@ impl SyncClient {
     pub fn prepare_outbox_flush(&self) -> Result<Vec<OutboxRequest>, ClientError> {
         if self.fatal_auth_error {
             return Err(ClientError::AuthRevoked("device_revoked".to_owned()));
+        }
+        if !self.state.sync_clipboard {
+            return Ok(Vec::new());
         }
         if self.state.pending_outbox.is_empty() {
             return Ok(Vec::new());
@@ -1508,7 +1949,6 @@ impl SyncClient {
             return Ok(Vec::new());
         }
         let _ = self.require_identity()?;
-        let _ = self.require_token()?;
         if self.state.group_id.is_empty() {
             return Err(ClientError::NotConfigured("missing group_id"));
         }
@@ -1635,12 +2075,429 @@ impl SyncClient {
         Ok(value)
     }
 
+    pub fn prepare_group_roster_send(
+        &mut self,
+        roster: &GroupRoster,
+        now_unix_ms: i64,
+    ) -> Result<Vec<HttpRequest>, ClientError> {
+        let owner = self
+            .state
+            .group_owner
+            .clone()
+            .ok_or(ClientError::NotConfigured("missing group_owner"))?;
+        let group_id = self.state.group_id.clone();
+        self.state
+            .roster_store
+            .apply(roster, &owner, &group_id)
+            .map_err(|error| ClientError::InvalidState(error.as_code()))?;
+        let payload = serde_json::to_vec(roster)
+            .map_err(|_| ClientError::InvalidState("failed to serialize group roster"))?;
+        self.prepare_envelope_requests(MessageKind::GroupRoster, &payload, now_unix_ms, 0)
+    }
+
+    pub fn issue_group_roster(&mut self, now_unix_ms: i64) -> Result<GroupRoster, ClientError> {
+        let identity = self
+            .state
+            .identity
+            .clone()
+            .ok_or(ClientError::NotConfigured("missing identity"))?;
+        let owner = self
+            .state
+            .group_owner
+            .clone()
+            .ok_or(ClientError::NotConfigured("missing group_owner"))?;
+        let group_id = self.state.group_id.clone();
+        if group_id.is_empty() {
+            return Err(ClientError::NotConfigured("missing group_id"));
+        }
+        if identity.device_id != owner.device_id {
+            return Err(ClientError::InvalidState("owner_only"));
+        }
+        if self.state.roster_store.conflict {
+            return Err(ClientError::InvalidState("roster_conflict"));
+        }
+
+        let mut active_member_certs: Vec<MemberCertificate> = Vec::new();
+        let mut revoked_device_ids: Vec<String> = Vec::new();
+        for peer in &self.state.peers {
+            if peer.device_id == identity.device_id {
+                continue;
+            }
+            if peer.status == "revoked" || peer.status == "removed" {
+                revoked_device_ids.push(peer.device_id.clone());
+                continue;
+            }
+            if !peer.is_active() {
+                continue;
+            }
+            let cert_text = peer
+                .member_cert
+                .as_deref()
+                .ok_or(ClientError::InvalidState("missing_member_cert"))?;
+            let cert: MemberCertificate = serde_json::from_str(cert_text)
+                .map_err(|_| ClientError::InvalidState("invalid_member_cert"))?;
+            if cert.device_id != peer.device_id {
+                return Err(ClientError::InvalidState("invalid_member_cert"));
+            }
+            crypto::verify_member_cert(&owner, &group_id, &peer.to_peer_public(), cert_text)?;
+            active_member_certs.push(cert);
+        }
+        active_member_certs.sort_by(|left, right| left.device_id.cmp(&right.device_id));
+        active_member_certs.dedup_by(|left, right| left.device_id == right.device_id);
+        revoked_device_ids.sort();
+        revoked_device_ids.dedup();
+        revoked_device_ids.retain(|device_id| {
+            !active_member_certs
+                .iter()
+                .any(|cert| &cert.device_id == device_id)
+        });
+
+        let current_payload = match self.state.roster_store.current.as_ref() {
+            Some(_) => Some(
+                self.state
+                    .roster_store
+                    .verified_current(&owner, &group_id)
+                    .map_err(|error| ClientError::InvalidState(error.as_code()))?,
+            ),
+            None => None,
+        };
+        if let Some(current) = current_payload.as_ref() {
+            if current.active_member_certs == active_member_certs
+                && current.revoked_device_ids == revoked_device_ids
+            {
+                if let Some(existing) = self.state.roster_store.current.clone() {
+                    return Ok(existing);
+                }
+            }
+        }
+
+        let payload = GroupRosterPayload {
+            version: 1,
+            group_id: group_id.clone(),
+            owner_device_id: owner.device_id.clone(),
+            roster_version: current_payload
+                .as_ref()
+                .map(|payload| payload.roster_version)
+                .unwrap_or(0)
+                .saturating_add(1),
+            active_member_certs,
+            revoked_device_ids,
+            issued_at_unix_ms: now_unix_ms,
+        };
+        let roster = issue_group_roster(&identity, &payload)
+            .map_err(|error| ClientError::InvalidState(error.as_code()))?;
+        self.state
+            .roster_store
+            .apply(&roster, &owner, &group_id)
+            .map_err(|error| ClientError::InvalidState(error.as_code()))?;
+        Ok(roster)
+    }
+
+    pub fn import_group_roster(
+        &mut self,
+        roster: &GroupRoster,
+    ) -> Result<RosterApply, ClientError> {
+        let owner = self
+            .state
+            .group_owner
+            .clone()
+            .ok_or(ClientError::NotConfigured("missing group_owner"))?;
+        let group_id = self.state.group_id.clone();
+        let outcome = self
+            .state
+            .roster_store
+            .apply(roster, &owner, &group_id)
+            .map_err(|error| ClientError::InvalidState(error.as_code()))?;
+        self.reconcile_peers_from_roster();
+        Ok(outcome)
+    }
+
+    pub fn adopt_roster_store(&mut self, store: RosterStore) -> bool {
+        let Some(owner) = self.state.group_owner.clone() else {
+            return false;
+        };
+        if store
+            .verified_current(&owner, &self.state.group_id)
+            .is_err()
+        {
+            return false;
+        }
+        self.state.roster_store = store;
+        self.reconcile_peers_from_roster();
+        true
+    }
+
+    fn reconcile_peers_from_roster(&mut self) {
+        let Some(owner) = self.state.group_owner.clone() else {
+            return;
+        };
+        if self.state.group_id.is_empty() {
+            return;
+        }
+        let Ok(payload) = self
+            .state
+            .roster_store
+            .verified_current(&owner, &self.state.group_id)
+        else {
+            return;
+        };
+        for device_id in &payload.revoked_device_ids {
+            if let Some(peer) = self
+                .state
+                .peers
+                .iter_mut()
+                .find(|peer| &peer.device_id == device_id)
+            {
+                peer.status = "revoked".to_owned();
+            }
+        }
+        if !self
+            .state
+            .peers
+            .iter()
+            .any(|peer| peer.device_id == owner.device_id)
+        {
+            self.state.peers.push(PeerRecord {
+                device_id: owner.device_id.clone(),
+                display_name: String::new(),
+                platform: "other".to_owned(),
+                ed25519_public_key: owner.ed25519_public_key.clone(),
+                x25519_public_key: owner.x25519_public_key.clone(),
+                status: "active".to_owned(),
+                member_cert: None,
+            });
+        }
+        for cert in &payload.active_member_certs {
+            let Ok(cert_json) = serde_json::to_string(cert) else {
+                continue;
+            };
+            if let Some(peer) = self
+                .state
+                .peers
+                .iter_mut()
+                .find(|peer| peer.device_id == cert.device_id)
+            {
+                peer.ed25519_public_key = cert.ed25519_public_key.clone();
+                peer.x25519_public_key = cert.x25519_public_key.clone();
+                peer.member_cert = Some(cert_json);
+                peer.status = "active".to_owned();
+            } else {
+                self.state.peers.push(PeerRecord {
+                    device_id: cert.device_id.clone(),
+                    display_name: String::new(),
+                    platform: "other".to_owned(),
+                    ed25519_public_key: cert.ed25519_public_key.clone(),
+                    x25519_public_key: cert.x25519_public_key.clone(),
+                    status: "active".to_owned(),
+                    member_cert: Some(cert_json),
+                });
+            }
+        }
+    }
+
+    pub fn prepare_direct_clipboard_envelopes(
+        &mut self,
+        text: &str,
+        now_unix_ms: i64,
+        source_app: Option<String>,
+    ) -> Result<Vec<Envelope>, ClientError> {
+        let envelopes = self.prepare_clipboard_envelopes(text, now_unix_ms, source_app)?;
+        for envelope in &envelopes {
+            if !self
+                .state
+                .pending_outbox
+                .iter()
+                .any(|item| item.message_id == envelope.message_id)
+            {
+                self.state.pending_outbox.push(OutboxItem {
+                    message_id: envelope.message_id.clone(),
+                    queued_at_unix_ms: now_unix_ms,
+                    envelope: envelope.clone(),
+                });
+            }
+        }
+        if self.state.pending_outbox.len() > MAX_OUTBOX_CAPACITY {
+            let drain_count = self.state.pending_outbox.len() - MAX_OUTBOX_CAPACITY;
+            self.state.pending_outbox.drain(0..drain_count);
+        }
+        Ok(envelopes)
+    }
+
+    pub fn take_pending_direct_envelopes(
+        &mut self,
+        peer_device_id: &str,
+        now_unix_ms: i64,
+    ) -> Vec<Envelope> {
+        if !self.state.sync_clipboard {
+            return Vec::new();
+        }
+        self.state.pending_outbox.retain(|item| {
+            item.envelope
+                .expires_at_unix_ms
+                .map_or(true, |expires_at| expires_at > now_unix_ms)
+        });
+        self.state
+            .pending_outbox
+            .iter()
+            .filter(|item| {
+                item.envelope.kind == MessageKind::Clipboard
+                    && item.envelope.recipient_device_id.as_deref() == Some(peer_device_id)
+            })
+            .map(|item| item.envelope.clone())
+            .collect()
+    }
+
+    pub fn ack_direct_messages(&mut self, message_ids: &[String]) -> usize {
+        let before = self.state.pending_outbox.len();
+        self.state
+            .pending_outbox
+            .retain(|item| !message_ids.iter().any(|id| id == &item.message_id));
+        before - self.state.pending_outbox.len()
+    }
+
+    pub fn queue_envelopes_for_relay(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        now_unix_ms: i64,
+    ) -> Result<Vec<OutboxRequest>, ClientError> {
+        if envelopes.is_empty() {
+            return Ok(Vec::new());
+        }
+        if self.fatal_auth_error {
+            return Err(ClientError::AuthRevoked("device_revoked".to_owned()));
+        }
+        if !self.state.sync_clipboard {
+            return Ok(Vec::new());
+        }
+        let can_relay = !self.state.token.is_empty() && !self.state.server_url.is_empty();
+        if can_relay {
+            let _ = self.require_token()?;
+            let _ = self.require_server_url()?;
+        }
+        let mut out = Vec::new();
+        for envelope in envelopes {
+            let message_id = envelope.message_id.clone();
+            if !self
+                .state
+                .pending_outbox
+                .iter()
+                .any(|item| item.message_id == message_id)
+            {
+                self.state.pending_outbox.push(OutboxItem {
+                    message_id: message_id.clone(),
+                    queued_at_unix_ms: now_unix_ms,
+                    envelope: envelope.clone(),
+                });
+            }
+            if can_relay {
+                let body = serde_json::to_value(&envelope)
+                    .map_err(|_| ClientError::InvalidState("failed to serialize envelope"))?;
+                let request = self.build_request(
+                    HttpMethod::Post,
+                    "/api/v1/messages".to_owned(),
+                    true,
+                    Some(&body),
+                )?;
+                out.push(OutboxRequest {
+                    message_id,
+                    request,
+                });
+            }
+        }
+        if self.state.pending_outbox.len() > MAX_OUTBOX_CAPACITY {
+            let drain_count = self.state.pending_outbox.len() - MAX_OUTBOX_CAPACITY;
+            self.state.pending_outbox.drain(0..drain_count);
+        }
+        Ok(out)
+    }
+
+    pub fn process_direct_envelope(
+        &mut self,
+        envelope: &Envelope,
+        now_unix_ms: i64,
+    ) -> Result<Option<IncomingClipboard>, ClientError> {
+        if self.fatal_auth_error {
+            return Err(ClientError::AuthRevoked("device_revoked".to_owned()));
+        }
+        if !self.state.sync_clipboard && envelope.kind != MessageKind::GroupRoster {
+            return Err(ClientError::SyncDisabled);
+        }
+        let sender = self
+            .state
+            .peers
+            .iter()
+            .find(|peer| peer.device_id == envelope.sender_device_id)
+            .cloned()
+            .ok_or(ClientError::InvalidState("unknown_sender"))?;
+        if !sender.is_active() || !self.is_peer_trusted(&sender) {
+            self.record_dedup(envelope.message_id.clone());
+            return Err(ClientError::InvalidState("untrusted_peer"));
+        }
+        if self.dedup.contains(&envelope.message_id) {
+            return Ok(None);
+        }
+        let identity = self
+            .state
+            .identity
+            .as_ref()
+            .ok_or(ClientError::NotConfigured("missing identity"))?;
+        let plaintext = match crypto::open_envelope(identity, &sender.to_peer_public(), envelope) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.record_dedup(envelope.message_id.clone());
+                return Err(ClientError::Crypto(error));
+            }
+        };
+        self.record_dedup(envelope.message_id.clone());
+        if envelope.kind == MessageKind::GroupRoster {
+            let roster: GroupRoster = serde_json::from_slice(&plaintext)
+                .map_err(|_| ClientError::InvalidState("invalid_group_roster"))?;
+            let _ = self.import_group_roster(&roster)?;
+            return Ok(None);
+        }
+        if envelope.kind != MessageKind::Clipboard {
+            return Ok(None);
+        }
+        let payload: ClipboardPayload = serde_json::from_slice(&plaintext)
+            .map_err(|_| ClientError::InvalidState("invalid_clipboard_payload"))?;
+        if payload.text.is_empty() {
+            return Ok(None);
+        }
+        let is_stale = payload.copied_at_unix_ms > 0
+            && self.state.last_clipboard_at_unix_ms > 0
+            && payload.copied_at_unix_ms < self.state.last_clipboard_at_unix_ms;
+        let should_auto_write = self.state.auto_write && !is_stale;
+        if should_auto_write {
+            self.record_remote_write(&payload.text, now_unix_ms);
+            if payload.copied_at_unix_ms > 0 {
+                self.state.last_clipboard_at_unix_ms = self
+                    .state
+                    .last_clipboard_at_unix_ms
+                    .max(payload.copied_at_unix_ms);
+            }
+        }
+        let sender_display_name = if sender.display_name.trim().is_empty() {
+            sender.device_id.clone()
+        } else {
+            sender.display_name
+        };
+        Ok(Some(IncomingClipboard {
+            server_sequence: 0,
+            message_id: envelope.message_id.clone(),
+            sender_device_id: envelope.sender_device_id.clone(),
+            sender_display_name,
+            payload,
+            should_auto_write,
+        }))
+    }
+
     pub fn ws_hello_frame(&self) -> Result<String, ClientError> {
         let token = self.require_token()?;
         Ok(json!({
             "type": "hello",
             "protocol_version": PROTOCOL_VERSION,
             "token": token,
+            "capabilities": [CAP_GROUP_ROSTER_V1],
         })
         .to_string())
     }
@@ -1695,6 +2552,10 @@ impl SyncClient {
                 if let Some(epoch) = frame.get("group_epoch").and_then(Value::as_u64) {
                     self.state.group_epoch = self.state.group_epoch.max(epoch);
                 }
+                self.state.server_capabilities =
+                    parse_capability_values(frame.get("server_capabilities"));
+                self.state.peer_capabilities =
+                    parse_peer_capabilities(frame.get("peer_capabilities"));
                 self.deferred_ack_sequence = None;
                 self.last_pending_page_after = None;
                 self.pending_catchup_in_flight = frame
@@ -1904,6 +2765,9 @@ impl SyncClient {
         let Ok(envelope) = serde_json::from_value::<Envelope>(envelope_value.clone()) else {
             return Vec::new();
         };
+        if !self.state.sync_clipboard && envelope.kind != MessageKind::GroupRoster {
+            return Vec::new();
+        }
         if self.dedup.contains(&envelope.message_id) {
             return vec![WsAction::Ack { server_sequence }];
         }
@@ -1935,6 +2799,25 @@ impl SyncClient {
             }
         };
         self.record_dedup(envelope.message_id.clone());
+        if envelope.kind == MessageKind::GroupRoster {
+            let Ok(roster) = serde_json::from_slice::<GroupRoster>(&plaintext) else {
+                return vec![WsAction::ServerError {
+                    code: "invalid_group_roster".to_owned(),
+                }];
+            };
+            let Some(owner) = self.state.group_owner.clone() else {
+                return vec![WsAction::ServerError {
+                    code: "group_owner_missing".to_owned(),
+                }];
+            };
+            let group_id = self.state.group_id.clone();
+            return match self.state.roster_store.apply(&roster, &owner, &group_id) {
+                Ok(_) => Vec::new(),
+                Err(error) => vec![WsAction::ServerError {
+                    code: error.as_code().to_owned(),
+                }],
+            };
+        }
         if envelope.kind != MessageKind::Clipboard {
             return Vec::new();
         }
@@ -2181,6 +3064,47 @@ impl<T: HttpTransport> SyncSession<T> {
     }
 }
 
+fn parse_capability_values(value: Option<&Value>) -> Vec<String> {
+    let Some(items) = value.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut output = Vec::new();
+    for item in items.iter().take(MAX_DIRECT_CAPABILITIES) {
+        let Some(capability) = item.as_str() else {
+            continue;
+        };
+        if capability.is_empty()
+            || capability.len() > 64
+            || !capability
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+        {
+            continue;
+        }
+        if !output.iter().any(|existing| existing == capability) {
+            output.push(capability.to_owned());
+        }
+    }
+    output
+}
+
+fn parse_peer_capabilities(value: Option<&Value>) -> BTreeMap<String, Vec<String>> {
+    let Some(entries) = value.and_then(Value::as_object) else {
+        return BTreeMap::new();
+    };
+    let mut output = BTreeMap::new();
+    for (device_id, capabilities) in entries {
+        if device_id.is_empty() || device_id.len() > 128 {
+            continue;
+        }
+        output.insert(
+            device_id.clone(),
+            parse_capability_values(Some(capabilities)),
+        );
+    }
+    output
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2224,6 +3148,10 @@ mod tests {
             last_clipboard_at_unix_ms: 0,
             recent_message_ids: Vec::new(),
             pending_outbox: Vec::new(),
+            roster_store: RosterStore::default(),
+            server_capabilities: Vec::new(),
+            peer_capabilities: BTreeMap::new(),
+            pending_lan_invite: None,
         })
         .expect("alice client");
         let bob = SyncClient::new(ClientState {
@@ -2240,6 +3168,10 @@ mod tests {
             last_clipboard_at_unix_ms: 0,
             recent_message_ids: Vec::new(),
             pending_outbox: Vec::new(),
+            roster_store: RosterStore::default(),
+            server_capabilities: Vec::new(),
+            peer_capabilities: BTreeMap::new(),
+            pending_lan_invite: None,
         })
         .expect("bob client");
         (alice, bob)
@@ -2313,6 +3245,10 @@ mod tests {
             last_clipboard_at_unix_ms: 0,
             recent_message_ids: Vec::new(),
             pending_outbox: Vec::new(),
+            roster_store: RosterStore::default(),
+            server_capabilities: Vec::new(),
+            peer_capabilities: BTreeMap::new(),
+            pending_lan_invite: None,
         })
         .expect("win");
         let mut android = SyncClient::new(ClientState {
@@ -2329,6 +3265,10 @@ mod tests {
             last_clipboard_at_unix_ms: 0,
             recent_message_ids: Vec::new(),
             pending_outbox: Vec::new(),
+            roster_store: RosterStore::default(),
+            server_capabilities: Vec::new(),
+            peer_capabilities: BTreeMap::new(),
+            pending_lan_invite: None,
         })
         .expect("android");
 
@@ -2626,6 +3566,10 @@ mod tests {
                 last_clipboard_at_unix_ms: 0,
                 recent_message_ids: Vec::new(),
                 pending_outbox: Vec::new(),
+                roster_store: RosterStore::default(),
+                server_capabilities: Vec::new(),
+                peer_capabilities: BTreeMap::new(),
+                pending_lan_invite: None,
             },
             transport,
         )
@@ -3006,5 +3950,219 @@ mod tests {
         assert_eq!(alice.status().pending_outbox_count, MAX_OUTBOX_CAPACITY);
         let debug_text = format!("{:?}", alice.state().pending_outbox[0]);
         assert!(!debug_text.contains("queued-secret-"));
+    }
+
+    #[test]
+    fn clipboard_sync_is_disabled_by_default() {
+        let state = ClientState::default();
+        assert!(!state.sync_clipboard);
+        let mut client = SyncClient::new(state).expect("client");
+        assert!(!client.status().sync_clipboard);
+        assert!(matches!(client.start(), Err(ClientError::SyncDisabled)));
+    }
+
+    #[test]
+    fn disabled_sync_suppresses_send_flush_and_incoming_clipboard() {
+        let (mut alice, mut bob) = test_client_pair();
+        let request = alice
+            .prepare_clipboard_send("disabled-copy", 1_000, None)
+            .expect("seal");
+        let envelope: Value =
+            serde_json::from_str(request[0].body.as_deref().expect("body")).expect("json");
+        let frame = json!({
+            "type": "message",
+            "server_sequence": 7,
+            "envelope": envelope,
+        })
+        .to_string();
+
+        bob.set_sync_clipboard(false);
+        let actions = bob.handle_ws_frame(&frame, 1_100);
+        assert!(!actions
+            .iter()
+            .any(|action| matches!(action, WsAction::EmitClipboard(_))));
+        assert!(actions
+            .iter()
+            .any(|action| matches!(action, WsAction::Ack { server_sequence: 7 })));
+        assert!(matches!(bob.start(), Err(ClientError::SyncDisabled)));
+
+        let queued = alice
+            .queue_clipboard_send("must-not-send", 2_000, None)
+            .expect("queue");
+        assert_eq!(queued.len(), 1);
+        alice.set_sync_clipboard(false);
+        assert_eq!(alice.status().pending_outbox_count, 0);
+        assert!(alice.prepare_outbox_flush().expect("no flush").is_empty());
+        assert!(alice
+            .queue_clipboard_send("still-off", 3_000, None)
+            .expect("queue while off")
+            .is_empty());
+        assert!(!alice.status().auto_write);
+
+        bob.set_auto_write(true);
+        assert!(!bob.status().auto_write);
+    }
+
+    #[test]
+    fn ws_hello_advertises_group_roster_and_parses_optional_capabilities() {
+        let (alice, mut bob) = test_client_pair();
+        let hello: Value =
+            serde_json::from_str(&alice.ws_hello_frame().expect("hello")).expect("json");
+        assert_eq!(hello["capabilities"], json!(["group_roster.v1"]));
+
+        let legacy_hello_ok = json!({
+            "type": "hello_ok",
+            "protocol_version": 1,
+            "latest_sequence": 0,
+            "group_epoch": 1,
+            "cursor": 0,
+        })
+        .to_string();
+        bob.handle_ws_frame(&legacy_hello_ok, 1_000);
+        assert!(!bob.server_supports("group_roster.v1"));
+        assert!(!bob.peer_supports("dev_peer", "group_roster.v1"));
+
+        let modern_hello_ok = json!({
+            "type": "hello_ok",
+            "protocol_version": 1,
+            "latest_sequence": 0,
+            "group_epoch": 1,
+            "cursor": 0,
+            "server_capabilities": ["group_roster.v1", "bad cap", 7],
+            "peer_capabilities": {
+                "dev_peer": ["group_roster.v1", "bad cap"],
+                "": ["group_roster.v1"],
+            },
+        })
+        .to_string();
+        bob.handle_ws_frame(&modern_hello_ok, 2_000);
+        assert!(bob.server_supports("group_roster.v1"));
+        assert!(bob.peer_supports("dev_peer", "group_roster.v1"));
+        assert!(!bob.peer_supports("dev_peer", "bad cap"));
+        assert!(!bob.state().peer_capabilities.contains_key(""));
+    }
+
+    #[test]
+    fn group_roster_propagates_over_relay_and_reports_conflicts() {
+        let (mut alice, mut bob) = test_client_pair();
+        let alice_peer = alice.state().peers[0].clone();
+        let bob_peer = alice.state().peers[1].clone();
+        let bob_cert: rimeflow_protocol::MemberCertificate =
+            serde_json::from_str(bob_peer.member_cert.as_deref().expect("bob member cert"))
+                .expect("parse bob cert");
+        let owner_identity = alice.state().identity.clone().expect("owner identity");
+        let payload = crate::direct::GroupRosterPayload {
+            version: 1,
+            group_id: "grp_test_1".to_owned(),
+            owner_device_id: alice_peer.device_id.clone(),
+            roster_version: 1,
+            active_member_certs: vec![bob_cert.clone()],
+            revoked_device_ids: Vec::new(),
+            issued_at_unix_ms: 1_000,
+        };
+        let roster =
+            crate::direct::issue_group_roster(&owner_identity, &payload).expect("issue roster");
+        let requests = alice
+            .prepare_group_roster_send(&roster, 5_000)
+            .expect("prepare roster send");
+        assert_eq!(requests.len(), 1);
+        let envelope: Value =
+            serde_json::from_str(requests[0].body.as_deref().expect("body")).expect("json");
+        assert_eq!(envelope["kind"], "group_roster");
+        let frame = json!({
+            "type": "message",
+            "server_sequence": 3,
+            "envelope": envelope,
+        })
+        .to_string();
+        let actions = bob.handle_ws_frame(&frame, 5_100);
+        assert!(actions
+            .iter()
+            .any(|action| matches!(action, WsAction::Ack { server_sequence: 3 })));
+        let owner = bob.state().group_owner.clone().expect("group owner");
+        let member = bob
+            .roster_store()
+            .check_peer(&owner, "grp_test_1", &bob_peer.device_id)
+            .expect("bob active in roster");
+        assert_eq!(member.device_id, bob_peer.device_id);
+
+        let fork_payload = crate::direct::GroupRosterPayload {
+            active_member_certs: Vec::new(),
+            revoked_device_ids: vec![bob_peer.device_id.clone()],
+            ..payload
+        };
+        let fork =
+            crate::direct::issue_group_roster(&owner_identity, &fork_payload).expect("issue fork");
+        let fork_requests = alice
+            .prepare_envelope_requests(
+                MessageKind::GroupRoster,
+                &serde_json::to_vec(&fork).expect("fork json"),
+                6_000,
+                0,
+            )
+            .expect("fork envelopes");
+        let fork_envelope: Value =
+            serde_json::from_str(fork_requests[0].body.as_deref().expect("fork body"))
+                .expect("fork envelope");
+        let fork_frame = json!({
+            "type": "message",
+            "server_sequence": 4,
+            "envelope": fork_envelope,
+        })
+        .to_string();
+        let fork_actions = bob.handle_ws_frame(&fork_frame, 6_100);
+        assert!(fork_actions.iter().any(|action| matches!(
+            action,
+            WsAction::ServerError { code } if code == "roster_conflict"
+        )));
+        assert!(bob.roster_store().conflict);
+    }
+
+    #[test]
+    fn group_roster_updates_while_clipboard_sync_is_disabled() {
+        let (mut alice, mut bob) = test_client_pair();
+        let alice_peer = alice.state().peers[0].clone();
+        let bob_peer = alice.state().peers[1].clone();
+        let bob_cert: rimeflow_protocol::MemberCertificate =
+            serde_json::from_str(bob_peer.member_cert.as_deref().expect("bob member cert"))
+                .expect("parse bob cert");
+        let owner_identity = alice.state().identity.clone().expect("owner identity");
+        let payload = crate::direct::GroupRosterPayload {
+            version: 1,
+            group_id: "grp_test_1".to_owned(),
+            owner_device_id: alice_peer.device_id.clone(),
+            roster_version: 1,
+            active_member_certs: vec![bob_cert],
+            revoked_device_ids: Vec::new(),
+            issued_at_unix_ms: 1_000,
+        };
+        let roster =
+            crate::direct::issue_group_roster(&owner_identity, &payload).expect("issue roster");
+        let requests = alice
+            .prepare_group_roster_send(&roster, 5_000)
+            .expect("prepare roster send");
+        let envelope: Value =
+            serde_json::from_str(requests[0].body.as_deref().expect("body")).expect("json");
+        let frame = json!({
+            "type": "message",
+            "server_sequence": 3,
+            "envelope": envelope,
+        })
+        .to_string();
+
+        bob.set_sync_clipboard(false);
+        let actions = bob.handle_ws_frame(&frame, 5_100);
+        assert!(actions
+            .iter()
+            .any(|action| matches!(action, WsAction::Ack { server_sequence: 3 })));
+        assert!(!actions
+            .iter()
+            .any(|action| matches!(action, WsAction::EmitClipboard(_))));
+        let owner = bob.state().group_owner.clone().expect("group owner");
+        let member = bob
+            .roster_store()
+            .check_peer(&owner, "grp_test_1", &bob_peer.device_id)
+            .expect("bob active in roster");
+        assert_eq!(member.device_id, bob_peer.device_id);
     }
 }

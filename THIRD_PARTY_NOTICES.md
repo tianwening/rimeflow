@@ -28,6 +28,7 @@
 | plum | LGPL-3.0 | <https://github.com/rime/plum> |
 | Sparkle（macOS） | MIT | <https://github.com/sparkle-project/Sparkle> |
 | WinSparkle（Windows） | MIT | <https://github.com/vslavik/winsparkle> |
+| QR Code generator（Windows 无服务器配对二维码） | MIT | <https://github.com/nayuki/QR-Code-generator>；许可证头随 `clients/windows/WeaselServer/qrcodegen.{hpp,cpp}` 保留 |
 
 Weasel、Squirrel 与 Trime 还包含 Boost、LevelDB、marisa-trie、yaml-cpp、glog、Google Test、
 7-Zip、curl 等上游依赖。其许可证与版权通知随对应客户端子模块、源码目录和安装包保留；
