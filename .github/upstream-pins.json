@@ -11,7 +11,7 @@
       "upstream_url": "https://github.com/rime/weasel.git",
       "ref": "0.18.0",
       "base_commit": "4a21139c6cbd7157da36e404369e9ab596b931e6",
-      "commit": "4a3877acd4237067e3f1aa5ce1ab17f58cf5d8f3",
+      "commit": "92335bbd7da51a64fe0d2658ead9d690e497aff0",
       "librime_path": "librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
@@ -39,7 +39,7 @@
       "upstream_url": "https://github.com/osfans/trime.git",
       "ref": "v3.3.13",
       "base_commit": "b5cad1a49095a3652e9188982de400ca3a653f37",
-      "commit": "4975aa6f2893c8e347867008eb946f20f508514f",
+      "commit": "a263548fecb278c3d43385af97eb0ca4531bad60",
       "librime_path": "app/src/main/jni/librime",
       "librime_version": "1.19.0",
       "librime_commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
