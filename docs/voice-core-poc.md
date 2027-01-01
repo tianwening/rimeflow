@@ -1,9 +1,11 @@
 # 离线语音核心迁移、共享产物与 macOS 接入验证
 
-状态：2027-01-02 `voice-core v0.3.0` 已发布共享源码标签与
-`voice-artifacts` 资产；RimeFlow macOS 客户端已接入默认关闭的可选离线语音
-设置、按需下载、快捷键、HUD 与 helper 管线。真实麦克风、输入法真机上屏、
-Windows 和 Android 仍未实机验证。本文只记录已实测范围。
+状态：2027-01-02 `voice-core v0.4.0`（`0bf56bd`）已发布共享源码标签；
+`voice-artifacts` 仍使用已发布的 runtime `2.0.4-3` 资产（X-ASR 兼容），
+需要 Qwen3 能力标记时要在下次 `Runtime Release` 重建运行时。RimeFlow macOS
+客户端已接入默认关闭的可选离线语音设置、按需下载、快捷键、HUD、helper 管线
+与清理→标点→可选润色的后处理接口；新版 SayMint 也已切到同一 `v0.4.0` 基线。
+真实麦克风、输入法真机上屏、Windows 和 Android 仍未实机验证。本文只记录已实测范围。
 
 ## 已实现
 
@@ -11,11 +13,16 @@ Windows 和 Android 仍未实机验证。本文只记录已实测范围。
   [voice-core](https://github.com/tianwening/voice-core) 的
   `crates/voice-offline`，帧协议和常驻 helper 状态机也迁入
   `crates/voice-protocol` / `crates/voice-runtime`；`v0.3.0` 新增共享清单与校验
-  契约 `crates/voice-distribution` 及纯文本清理 `crates/voice-text`。
+  契约 `crates/voice-distribution` 及纯文本清理 `crates/voice-text`；`v0.4.0`
+  新增在线 provider 契约与会话事件守卫 `crates/voice-api`、`voice-text` 有序
+  后处理链、helper 会话活跃/空闲回收接口、Qwen3 能力标记、发布资产预检脚本与 CI。
 - `voice-offline` 保持纯推理边界：只接收显式模型/资源路径和 PCM，不做网络、
   下载、验签、设置、UI、进程协议或麦克风采集。
+- 新版 SayMint 已删除本地 `crates/sherpa-core`，`sherpa-proto` 与 `sherpa-helper`
+  变为共享 `voice-protocol` / `voice-runtime` 的兼容薄壳，并继续上报
+  `asr.offline.qwen3`、跟踪 helper 活跃会话供空闲回收使用。
 - RimeFlow 开发探针 `packages/voice-poc` 通过固定 git tag 使用
-  `voice-protocol v0.3.0`，显式拉起 `voice-helper` 进程，经帧协议完成预热、
+  `voice-protocol v0.4.0`，显式拉起 `voice-helper` 进程，经帧协议完成预热、
   流式、final 和取消。它是独立工作区，不进入 `packages/` 主 Cargo 工作区，
   也不会被输入法客户端打包；探测进程本身不链接 `voice-offline` 或
   `sherpa-onnx`。
@@ -32,6 +39,13 @@ Windows 和 Android 仍未实机验证。本文只记录已实测范围。
   取消保留已完成分片以支持续传、安装前磁盘空间预检、运行时 `--self-check`、
   更新失败保留旧版本、成功后清理旧运行时与模型分片缓存。模型清单校验同时检查
   分片数量与大小一致性。
+- RimeFlow macOS 的后处理接口按“清理 → 可选标点 → 可选 AI 润色”串联；任一可选
+  阶段失败或返回空文本时保留上一阶段结果并记录失败，空输入不会转发给后续阶段。
+  当前默认只执行清理，尚未接入独立标点模型与 AI 润色 provider。
+- RimeFlow macOS 侧同时提供 `RimeFlowVoiceProvider` /
+  `RimeFlowVoiceProviderSession` 协议与 `RimeFlowVoiceSessionGuard`，与共享
+  `voice-api` 保持相同的 stale session、重复 final 与取消后迟到结果丢弃语义；
+  具体网络 provider 尚未实现。
 
 ## 验证记录
 
@@ -75,7 +89,8 @@ CARGO_TARGET_DIR=../target cargo run --locked -- \
   Debug 应用，未打包或安装到系统输入法目录）。
 - `scripts/verify-voice-core.sh` 验证 BLAKE2b-512 标准向量、prehashed/legacy
   minisign、篡改拒绝、快捷键冲突、文本清理与中英技术术语规范化的跨语言一致性、
-  20 秒离线分段、模型分片数量校验和真实 `model-manifest.json` 验签，全部通过。
+  后处理阶段顺序与失败回退、20 秒离线分段、模型分片数量校验和真实
+  `model-manifest.json` 验签，全部通过。
 - `scripts/verify-voice-packages.sh` 生成临时签名与多分片压缩包，验证有界并发
   下载、HTTP 503 重试、失败后分片续传、取消、磁盘不足拒绝、分片顺序拼接、
   原子安装、运行时自检拒绝与回滚、运行时/模型更新失败保留旧版本、恶意归档路径
@@ -86,12 +101,23 @@ CARGO_TARGET_DIR=../target cargo run --locked -- \
 - `scripts/verify-voice-live.sh` 从公开 `voice-artifacts` Release 真实 HTTPS
   下载并验签运行时与 X-ASR 分片，安装后运行发布版 helper 的 `--self-check`
   和同一静默 WAV，再执行卸载，全部通过。
-- SayMint 与 RimeFlow 探针均固定 `voice-core v0.3.0`（`574a036`）；SayMint
-  两个兼容壳 crate 重新编译通过。
+- `packages/voice-poc` 使用 `voice-protocol v0.4.0` 与本机 `v0.4.0` debug
+  helper 重跑静默 WAV，得到 11 次 partial 与完整离线 final；未打开麦克风或音频输出。
+- SayMint 新版重写仓固定 `voice-core v0.4.0`（`0bf56bd`）：移除本地
+  `sherpa-core` 后，`sherpa-proto` / `sherpa-helper` 编译通过，
+  `crate::localasr` 28 项普通测试通过（5 项依赖真实模型的用例保持 ignored），
+  `cargo check` 主程序通过，helper `--self-check` 上报
+  `asr.offline.qwen3` 且版本为 `0.4.0`。
+- `voice-core` 的 `scripts/verify_voice_artifacts.py` 已对真实 staging
+  目录（runtime `2.0.4-3` 三平台归档与 X-ASR 分片）完成预检通过。
 
 ## 未验证 / 不在本次范围
 
 - 真实麦克风采集、权限弹窗、设备切换、音频格式转换硬件路径和 VAD。
 - 将 Debug 应用安装为系统输入法后的快捷键、焦点/密码框、HUD 视觉与上屏实测。
 - C ABI/JNI、Windows/Android 接入、Intel Mac、正式签名打包/公证和发布。
+- 在线 provider 的具体网络传输与真实渠道联调；`voice-api` 目前只包含共享契约、
+  会话守卫与模拟实现测试。
+- 独立标点模型与 AI 润色的真实 provider；RimeFlow 目前只有后处理接口和失败回退。
+- `voice-core v0.4.0` 运行时的重新打包/签名发布（Windows 构建机当时不可用）。
 - 性能、内存、耗电，以及真实慢网络/跨进程重启下的下载恢复基准。
