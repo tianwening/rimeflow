@@ -1,11 +1,12 @@
 # 离线语音核心迁移、共享产物与 macOS 接入验证
 
-状态：2027-01-02 `voice-core v0.4.0`（`0bf56bd`）已发布共享源码标签；
-`voice-artifacts` 仍使用已发布的 runtime `2.0.4-3` 资产（X-ASR 兼容），
-需要 Qwen3 能力标记时要在下次 `Runtime Release` 重建运行时。RimeFlow macOS
-客户端已接入默认关闭的可选离线语音设置、按需下载、快捷键、HUD、helper 管线
-与清理→标点→可选润色的后处理接口；新版 SayMint 也已切到同一 `v0.4.0` 基线。
-真实麦克风、输入法真机上屏、Windows 和 Android 仍未实机验证。本文只记录已实测范围。
+状态：2027-01-02 `voice-core v0.5.0` 已新增纯 C ABI 契约层 `voice-ffi`；
+`voice-artifacts` 的 `runtime-manifest.json` 已更新到签名运行时 `2.0.4-4`
+（含 `asr.offline.qwen3` 能力标记，同时保留 `2.0.4-3` 归档用于回退）。
+RimeFlow 三端已补齐统一的在线语音契约与会话守卫：macOS 新增可选动态加载
+C ABI 适配层（`RimeFlowVoiceFFIProvider.swift`），Windows 新增纯 C++17 契约
+头文件，Android 新增纯 Kotlin 契约模块（不打包离线运行时或私有实现）。
+真实麦克风、线上渠道联调、输入法真机上屏和正式签名打包仍未验证。
 
 ## 已实现
 
@@ -119,5 +120,6 @@ CARGO_TARGET_DIR=../target cargo run --locked -- \
 - 在线 provider 的具体网络传输与真实渠道联调；`voice-api` 目前只包含共享契约、
   会话守卫与模拟实现测试。
 - 独立标点模型与 AI 润色的真实 provider；RimeFlow 目前只有后处理接口和失败回退。
-- `voice-core v0.4.0` 运行时的重新打包/签名发布（Windows 构建机当时不可用）。
+- 真实在线 provider 动态库的接入与端到端联调（公开仓库仅保留契约与可选动态加载入口）。
+- Windows `WeaselServer` 与 Android `InputMethodService` 的实际录音、候选联动与上屏接线。
 - 性能、内存、耗电，以及真实慢网络/跨进程重启下的下载恢复基准。
